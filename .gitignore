@@ -1,0 +1,5 @@
+build/
+*.class
+
+# Reference material from Wikipedia, not part of the project
+docs/

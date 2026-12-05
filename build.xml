@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="sternhalma" default="build" basedir=".">
+
+  <property name="src.dir" location="src"/>
+  <property name="build.dir" location="build"/>
+
+  <target name="clean" description="Remove build output">
+    <delete dir="${build.dir}"/>
+  </target>
+
+  <target name="compile" depends="clean" description="Compile sources with Java 8 compatibility">
+    <mkdir dir="${build.dir}"/>
+    <javac srcdir="${src.dir}" destdir="${build.dir}"
+           source="1.8" target="1.8" includeantruntime="false" debug="true"/>
+  </target>
+
+  <target name="build" depends="compile" description="Build the classes"/>
+
+  <target name="test" depends="build" description="Run headless self-tests">
+    <java classname="sternhalma.SelfTest" fork="true" failonerror="true">
+      <classpath>
+        <pathelement location="${build.dir}"/>
+      </classpath>
+    </java>
+  </target>
+
+  <target name="run" depends="build" description="Launch the game (needs a display)">
+    <java classname="sternhalma.Main" fork="true">
+      <classpath>
+        <pathelement location="${build.dir}"/>
+      </classpath>
+    </java>
+  </target>
+
+</project>
