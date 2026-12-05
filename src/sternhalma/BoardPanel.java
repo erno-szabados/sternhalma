@@ -1,22 +1,31 @@
 package sternhalma;
 
+import java.awt.BasicStroke;
 import java.awt.Canvas;
 import java.awt.Color;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Window;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.awt.event.MouseMotionAdapter;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.image.BufferStrategy;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Canvas-based UI for a hot-seat two-player game. Click one of your pieces to
- * see its legal destinations, click a destination to move; the previous move
- * is outlined in green. Press R to start a new game.
+ * see its legal destinations, hover a destination to preview the route the
+ * piece would take, click it to move; the previous move is outlined in green.
+ * Press R to start a new game.
  */
 public final class BoardPanel extends Canvas {
 
@@ -27,13 +36,18 @@ public final class BoardPanel extends Canvas {
     private static final Color MOVE_COLOR = new Color(40, 150, 40);
     private static final Color BLUE = new Color(30, 100, 210);
     private static final Color RED = new Color(200, 40, 40);
+    private static final Color PREVIEW_COLOR = new Color(230, 110, 0);
+    private static final BasicStroke PREVIEW_STROKE =
+        new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
     private final BoardGraph board;
     private final Layout layout;
     private GameState game;
 
     private int selected = -1;
-    private final Set<Integer> destinations = new HashSet<Integer>();
+    private int hover = -1;
+    private final Map<Integer, GameState.Move> movesTo =
+        new HashMap<Integer, GameState.Move>();
 
     public BoardPanel(BoardGraph board, Layout layout) {
         this.board = board;
@@ -45,14 +59,37 @@ public final class BoardPanel extends Canvas {
             public void mousePressed(MouseEvent e) {
                 handleClick(e.getX(), e.getY());
             }
+
+            public void mouseExited(MouseEvent e) {
+                if (hover != -1) {
+                    hover = -1;
+                    if (selected != -1) {
+                        render();
+                    }
+                }
+            }
+        });
+        addMouseMotionListener(new MouseMotionAdapter() {
+            public void mouseMoved(MouseEvent e) {
+                handleHover(e.getX(), e.getY());
+            }
         });
         addKeyListener(new KeyAdapter() {
             public void keyPressed(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.VK_R) {
                     game = newGame();
                     clearSelection();
-                    repaint();
+                    render();
                 }
+            }
+        });
+        // All drawing happens through the BufferStrategy in render(); system
+        // paints clear the front buffer in between our frames, which flickers,
+        // so the AWT repaint machinery is switched off entirely.
+        setIgnoreRepaint(true);
+        addComponentListener(new ComponentAdapter() {
+            public void componentResized(ComponentEvent e) {
+                render(); // a resize invalidates the buffer contents
             }
         });
         setFocusable(true);
@@ -66,7 +103,7 @@ public final class BoardPanel extends Canvas {
 
     private void clearSelection() {
         selected = -1;
-        destinations.clear();
+        movesTo.clear();
     }
 
     private void handleClick(int x, int y) {
@@ -79,17 +116,17 @@ public final class BoardPanel extends Canvas {
             clearSelection();
         } else if (game.ownerAt(hole) == game.currentTurn().id) {
             selected = hole;
-            destinations.clear();
+            movesTo.clear();
             for (GameState.Move m : game.movesFrom(hole)) {
-                destinations.add(m.to);
+                movesTo.put(m.to, m);
             }
-        } else if (selected != -1 && destinations.contains(hole)) {
+        } else if (selected != -1 && movesTo.containsKey(hole)) {
             game.play(selected, hole);
             clearSelection();
         } else {
             clearSelection();
         }
-        repaint();
+        render();
     }
 
     /** Nearest hole within half a spacing, or -1. */
@@ -108,7 +145,156 @@ public final class BoardPanel extends Canvas {
         return best;
     }
 
+    private void handleHover(int x, int y) {
+        int h = holeAt(x, y);
+        if (h == hover) {
+            return;
+        }
+        hover = h;
+        // Only the route preview depends on the hover, and it is shown while
+        // a piece is selected; otherwise nothing visual has changed.
+        if (selected != -1) {
+            render();
+        }
+    }
+
+    /**
+     * Draws the route of a move: a polyline through every landing with an
+     * arrowhead per hop, plus a ring around each piece a hop jumps over.
+     */
+    private void drawMovePreview(Graphics g, GameState.Move move) {
+        Graphics2D g2 = (Graphics2D) g;
+        g2.setColor(PREVIEW_COLOR);
+        for (int i = 0; i + 1 < move.path.length; i++) {
+            int ax = layout.x(move.path[i]);
+            int ay = layout.y(move.path[i]);
+            int bx = layout.x(move.path[i + 1]);
+            int by = layout.y(move.path[i + 1]);
+            g2.setStroke(PREVIEW_STROKE);
+            g2.drawLine(ax, ay, bx, by);
+            drawArrowHead(g2, ax, ay, bx, by);
+            int over = jumpedOver(move.path[i], move.path[i + 1]);
+            if (over != -1) {
+                g2.setStroke(new BasicStroke(1.5f));
+                int r = Layout.SPACING / 2;
+                g2.drawOval(layout.x(over) - r, layout.y(over) - r, 2 * r, 2 * r);
+            }
+        }
+    }
+
+    /** Filled arrowhead pointing from (ax, ay) toward (bx, by); the tip is
+     *  pulled back from the landing so it does not cover the hole. */
+    private void drawArrowHead(Graphics2D g2, int ax, int ay, int bx, int by) {
+        double dx = bx - ax;
+        double dy = by - ay;
+        double len = Math.sqrt(dx * dx + dy * dy);
+        if (len < 1) {
+            return;
+        }
+        double ux = dx / len;
+        double uy = dy / len;
+        double size = 8;
+        double tipX = bx - ux * (Layout.SPACING / 3.0);
+        double tipY = by - uy * (Layout.SPACING / 3.0);
+        double px = -uy * size * 0.5;
+        double py = ux * size * 0.5;
+        int[] xs = { (int) Math.round(tipX),
+                     (int) Math.round(tipX - ux * size + px),
+                     (int) Math.round(tipX - ux * size - px) };
+        int[] ys = { (int) Math.round(tipY),
+                     (int) Math.round(tipY - uy * size + py),
+                     (int) Math.round(tipY - uy * size - py) };
+        g2.fillPolygon(xs, ys, 3);
+    }
+
+    /** The hole jumped over when {@code a -> b} is a straight two-cell hop,
+     *  or -1 when the two holes are adjacent (a plain step). */
+    private int jumpedOver(int a, int b) {
+        int[] ca = board.coords(a);
+        int[] cb = board.coords(b);
+        int sx = ca[0] + cb[0];
+        int sy = ca[1] + cb[1];
+        int sz = ca[2] + cb[2];
+        if ((sx & 1) != 0 || (sy & 1) != 0 || (sz & 1) != 0) {
+            return -1; // adjacent holes: a step, nothing is jumped over
+        }
+        return board.holeAt(sx / 2, sy / 2, sz / 2);
+    }
+
+    public void addNotify() {
+        super.addNotify();
+        // With ignoreRepaint the system never paints for us, so the first
+        // frame is drawn explicitly: once when the peer appears and again
+        // when the window is actually opened.
+        Window top = topLevelWindow();
+        if (top != null) {
+            top.addWindowListener(new WindowAdapter() {
+                public void windowOpened(WindowEvent e) {
+                    render();
+                }
+            });
+        }
+        render();
+    }
+
+    private Window topLevelWindow() {
+        Container parent = getParent();
+        while (parent != null) {
+            if (parent instanceof Window) {
+                return (Window) parent;
+            }
+            parent = parent.getParent();
+        }
+        return null;
+    }
+
+    private void createStrategy() {
+        if (isDisplayable() && getBufferStrategy() == null) {
+            createBufferStrategy(2);
+        }
+    }
+
+    /**
+     * Draws one frame into the back buffer and flips it to the screen. This
+     * is the only path that paints the board: system repaints are suppressed
+     * (ignoreRepaint) because they clear the front buffer in between frames,
+     * which flickers while the mouse moves over the board.
+     */
+    private void render() {
+        if (!isDisplayable()) {
+            return;
+        }
+        createStrategy();
+        BufferStrategy strategy = getBufferStrategy();
+        if (strategy == null) {
+            return;
+        }
+        do {
+            do {
+                Graphics drawn = strategy.getDrawGraphics();
+                if (drawn != null) {
+                    try {
+                        paintBoard(drawn);
+                    } finally {
+                        drawn.dispose();
+                    }
+                }
+            } while (strategy.contentsRestored());
+            strategy.show();
+        } while (strategy.contentsLost());
+    }
+
     public void paint(Graphics g) {
+        // Normally unreachable: ignoreRepaint suppresses system paints.
+        // Kept as a fallback so the board still shows if one slips through.
+        if (getBufferStrategy() == null) {
+            paintBoard(g);
+        } else {
+            render();
+        }
+    }
+
+    private void paintBoard(Graphics g) {
         g.setColor(BG);
         g.fillRect(0, 0, getWidth(), getHeight());
 
@@ -142,13 +328,21 @@ public final class BoardPanel extends Canvas {
 
         // Legal destinations of the selected piece.
         g.setColor(MOVE_COLOR);
-        for (int d : destinations) {
+        for (int d : movesTo.keySet()) {
             g.drawOval(layout.x(d) - rHole - 4, layout.y(d) - rHole - 4,
                 2 * rHole + 8, 2 * rHole + 8);
         }
         if (selected != -1) {
             g.drawOval(layout.x(selected) - rPiece - 3, layout.y(selected) - rPiece - 3,
                 2 * rPiece + 6, 2 * rPiece + 6);
+        }
+
+        // Route preview for the legal destination under the cursor.
+        if (selected != -1 && hover != -1) {
+            GameState.Move preview = movesTo.get(hover);
+            if (preview != null) {
+                drawMovePreview(g, preview);
+            }
         }
 
         g.setColor(Color.BLACK);
