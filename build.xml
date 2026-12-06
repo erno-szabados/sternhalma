@@ -66,6 +66,45 @@
 
   <target name="build" depends="jar" description="Compile and package the jar"/>
 
+  <target name="deb" depends="jar" description="Build a Debian package with jpackage (bundles a JRE, needs a display-less build only)">
+    <delete dir="${build.dir}/jpackage"/>
+    <delete dir="${build.dir}/jlink-runtime"/>
+    <mkdir dir="${build.dir}/jpackage-input"/>
+    <copy file="${build.dir}/${jar.file}" tofile="${build.dir}/jpackage-input/${jar.file}"/>
+    <!-- Trimmed runtime: only the modules the game actually uses (see jdeps). -->
+    <exec executable="jlink" failonerror="true">
+      <arg value="--add-modules"/>
+      <arg value="java.desktop,java.prefs"/>
+      <arg value="--strip-debug"/>
+      <arg value="--no-header-files"/>
+      <arg value="--no-man-pages"/>
+      <arg value="--output"/>
+      <arg value="${build.dir}/jlink-runtime"/>
+    </exec>
+    <exec executable="jpackage" failonerror="true">
+      <arg value="--runtime-image"/>
+      <arg value="${build.dir}/jlink-runtime"/>
+      <arg value="--type"/>
+      <arg value="deb"/>
+      <arg value="--name"/>
+      <arg value="sternhalma"/>
+      <arg value="--app-version"/>
+      <arg value="${version}"/>
+      <arg value="--input"/>
+      <arg value="${build.dir}/jpackage-input"/>
+      <arg value="--main-jar"/>
+      <arg value="${jar.file}"/>
+      <arg value="--main-class"/>
+      <arg value="${main.class}"/>
+      <arg value="--vendor"/>
+      <arg value="AAIF"/>
+      <arg value="--description"/>
+      <arg value="Sternhalma (Chinese checkers) board game"/>
+      <arg value="--dest"/>
+      <arg value="${build.dir}/jpackage"/>
+    </exec>
+  </target>
+
   <target name="test" depends="compile-tests" description="Run JUnit tests">
     <junit printsummary="on" haltonfailure="true">
       <classpath>

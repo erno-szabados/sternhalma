@@ -11,6 +11,7 @@ Ant (no Maven/Gradle):
 - `ant run` — launch the game (needs a display)
 - `ant jar` — package the game
 - `java -jar build/sternhalma-<version>.jar` — run the packaged jar (needs a display)
+- `ant deb` — build a Debian package (`build/jpackage/sternhalma-<version>_amd64.deb`) with jpackage; it bundles a trimmed JRE via jlink, so no Java is needed on the target machine. Install with `sudo dpkg -i`, then run `/opt/sternhalma/bin/sternhalma`
 - `ivy` — dependency management: `ivy.xml` declares JUnit 4.13.2; `ant` resolves it via the `ivy-resolve` target (2.5.0 is installed in `/usr/share/java/ivy.jar`, call with `java -jar /usr/share/java/ivy.jar`)
 
 Java 8 compatibility (`source`/`target` 1.8). Sources live in `src/sternhalma/`.
