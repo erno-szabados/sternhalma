@@ -26,8 +26,9 @@ import java.util.Map;
  * Canvas-based UI for a two-player game, optionally against the computer
  * (see {@link AiPlayer}). Click one of your pieces to see its legal
  * destinations, hover a destination to preview the route the piece would
- * take, click it to move; the previous move is outlined in green. Press R
- * to start a new game.
+ * take, click it to move; the previous move is outlined in green. Moves
+ * are animated along their route, which also paces computer-vs-computer
+ * games. Press R to start a new game.
  */
 public final class BoardPanel extends Canvas {
 
@@ -42,6 +43,12 @@ public final class BoardPanel extends Canvas {
     private static final BasicStroke PREVIEW_STROKE =
         new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
+    /** Animation timing: milliseconds per path segment (scaled down so the
+     *  total stays under MAX_MOVE_MS for long hop chains). */
+    private static final int MOVE_MS = 110;
+    private static final int MAX_MOVE_MS = 1200;
+    private static final int FRAME_MS = 15;
+
     private final BoardGraph board;
     private final Layout layout;
     private GameState game;
@@ -55,6 +62,15 @@ public final class BoardPanel extends Canvas {
     /** False until a game is explicitly started (New game / R); the board
      *  then ignores input and does not let a computer player move. */
     private boolean started;
+
+    /** The move currently being animated: the piece travels along
+     *  animPath; the timer redraws until it reaches the last landing. */
+    private javax.swing.Timer animTimer;
+    private int[] animPath;
+    private int animOwner;
+    private int animSegments;
+    private int animSegMs;
+    private long animStart;
     private int selected = -1;
     private int hover = -1;
     private final Map<Integer, GameState.Move> movesTo =
@@ -122,12 +138,60 @@ public final class BoardPanel extends Canvas {
 
     /** Starts a fresh game, discarding any in-flight computer move. */
     public void restart() {
+        stopAnimation();
         game = newGame();
         epoch++;
         started = true;
         clearSelection();
         render();
         maybeScheduleAi();
+    }
+
+    /** True while a move animation is running; input and the next computer
+     *  move wait for it to finish. */
+    private boolean animating() {
+        return animPath != null;
+    }
+
+    /**
+     * Animates the just-applied move: the piece slides along its landing
+     * path over at most MAX_MOVE_MS. Input stays blocked while it runs; the
+     * next computer move is scheduled when it completes, which also paces
+     * computer-vs-computer games.
+     */
+    private void startAnimation(GameState.Move move, int owner) {
+        stopAnimation();
+        animPath = move.path;
+        animOwner = owner;
+        animSegments = move.path.length - 1;
+        animSegMs = Math.max(30,
+            Math.min(MOVE_MS, MAX_MOVE_MS / Math.max(1, animSegments)));
+        animStart = System.nanoTime();
+        animTimer = new javax.swing.Timer(FRAME_MS,
+            new java.awt.event.ActionListener() {
+                public void actionPerformed(java.awt.event.ActionEvent e) {
+                    if (animPath == null) {
+                        return; // stopped meanwhile (new game)
+                    }
+                    long elapsedMs = (System.nanoTime() - animStart) / 1000000;
+                    if (elapsedMs >= (long) animSegMs * animSegments) {
+                        stopAnimation();
+                        render();
+                        maybeScheduleAi();
+                    } else {
+                        render();
+                    }
+                }
+            });
+        animTimer.start();
+    }
+
+    private void stopAnimation() {
+        if (animTimer != null) {
+            animTimer.stop();
+            animTimer = null;
+        }
+        animPath = null;
     }
 
     /** The side to move resigns; the opponent wins. */
@@ -153,7 +217,8 @@ public final class BoardPanel extends Canvas {
 
     private void handleClick(int x, int y) {
         requestFocus();
-        if (!started || game.winner() != null || isComputerTurn()) {
+        if (!started || animating() || game.winner() != null
+                || isComputerTurn()) {
             return;
         }
         int hole = holeAt(x, y);
@@ -166,13 +231,18 @@ public final class BoardPanel extends Canvas {
                 movesTo.put(m.to, m);
             }
         } else if (selected != -1 && movesTo.containsKey(hole)) {
-            game.play(selected, hole);
+            int side = game.currentTurn().id;
+            GameState.Move mv = movesTo.get(hole);
+            game.play(mv.from, mv.to);
+            startAnimation(mv, side);
             clearSelection();
         } else {
             clearSelection();
         }
         render();
-        maybeScheduleAi();
+        if (!animating()) {
+            maybeScheduleAi();
+        }
     }
 
     private boolean isComputerTurn() {
@@ -209,8 +279,16 @@ public final class BoardPanel extends Canvas {
                         }
                         game.play(move[0], move[1]);
                         clearSelection();
+                        // The animation paces the game; it schedules the
+                        // next computer move when it completes.
+                        GameState.Move mv = game.lastMove();
+                        if (mv != null) {
+                            startAnimation(mv, side.id);
+                        }
                         render();
-                        maybeScheduleAi();
+                        if (!animating()) {
+                            maybeScheduleAi();
+                        }
                     }
                 });
             }
@@ -409,14 +487,32 @@ public final class BoardPanel extends Canvas {
             g.fillOval(layout.x(h) - rHole, layout.y(h) - rHole,
                 2 * rHole, 2 * rHole);
             int owner = game.ownerAt(h);
-            if (owner != -1) {
-                g.setColor(owner == GameState.Player.BLUE.id ? BLUE : RED);
-                g.fillOval(layout.x(h) - rPiece, layout.y(h) - rPiece,
-                    2 * rPiece, 2 * rPiece);
-                g.setColor(Color.BLACK);
-                g.drawOval(layout.x(h) - rPiece, layout.y(h) - rPiece,
-                    2 * rPiece, 2 * rPiece);
+            // The animated piece is drawn in flight, not at its landing.
+            boolean inFlight = animPath != null && owner == animOwner
+                && h == animPath[animPath.length - 1];
+            if (owner != -1 && !inFlight) {
+                drawPiece(g, layout.x(h), layout.y(h), owner, rPiece);
             }
+        }
+
+        // The piece in flight, interpolated along its landing path.
+        if (animPath != null && animSegments > 0) {
+            double seg = (System.nanoTime() - animStart) / 1000000.0
+                / animSegMs;
+            if (seg > animSegments) {
+                seg = animSegments;
+            }
+            int i = (int) seg;
+            if (i > animSegments - 1) {
+                i = animSegments - 1;
+            }
+            double f = seg - i;
+            int ax = layout.x(animPath[i]);
+            int ay = layout.y(animPath[i]);
+            int bx = layout.x(animPath[i + 1]);
+            int by = layout.y(animPath[i + 1]);
+            drawPiece(g, (int) Math.round(ax + (bx - ax) * f),
+                (int) Math.round(ay + (by - ay) * f), animOwner, rPiece);
         }
 
         // Legal destinations of the selected piece.
@@ -440,6 +536,14 @@ public final class BoardPanel extends Canvas {
 
         g.setColor(Color.BLACK);
         g.drawString(statusText(), 8, 18);
+    }
+
+    /** A filled piece disc with an outline, centred on (x, y). */
+    private void drawPiece(Graphics g, int x, int y, int owner, int radius) {
+        g.setColor(owner == GameState.Player.BLUE.id ? BLUE : RED);
+        g.fillOval(x - radius, y - radius, 2 * radius, 2 * radius);
+        g.setColor(Color.BLACK);
+        g.drawOval(x - radius, y - radius, 2 * radius, 2 * radius);
     }
 
     private String statusText() {
