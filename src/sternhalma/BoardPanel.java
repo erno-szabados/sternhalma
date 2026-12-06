@@ -348,9 +348,12 @@ public final class BoardPanel extends Canvas {
      * Draws one frame into the back buffer and flips it to the screen. This
      * is the only path that paints the board: system repaints are suppressed
      * (ignoreRepaint) because they clear the front buffer in between frames,
-     * which flickers while the mouse moves over the board.
+     * which flickers while the mouse moves over the board. Public so the
+     * menu bar (in {@link Main}) can force a repaint when a popup closes
+     * over the canvas: system repaints are suppressed, so nothing else
+     * would restore the covered area.
      */
-    private void render() {
+    public void render() {
         if (!isDisplayable()) {
             return;
         }

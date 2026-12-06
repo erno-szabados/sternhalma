@@ -10,6 +10,8 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.SwingUtilities;
+import javax.swing.event.MenuEvent;
+import javax.swing.event.MenuListener;
 
 /**
  * Entry point: opens the game window with a menu bar for new games, the
@@ -64,10 +66,15 @@ public final class Main {
         game.addSeparator();
         game.add(resign);
         game.add(exit);
+        redrawWhenClosed(game, panel);
         bar.add(game);
 
-        bar.add(playerMenu("Player 1", panel, GameState.Player.BLUE.id));
-        bar.add(playerMenu("Player 2", panel, GameState.Player.RED.id));
+        JMenu player1 = playerMenu("Player 1", panel, GameState.Player.BLUE.id);
+        redrawWhenClosed(player1, panel);
+        JMenu player2 = playerMenu("Player 2", panel, GameState.Player.RED.id);
+        redrawWhenClosed(player2, panel);
+        bar.add(player1);
+        bar.add(player2);
         return bar;
     }
 
@@ -90,6 +97,28 @@ public final class Main {
             menu.add(item);
         }
         return menu;
+    }
+
+    /**
+     * Repaints the board whenever a menu closes or is cancelled. The board
+     * canvas suppresses system repaints, so the area covered by the popup
+     * would otherwise stay blank until the next render.
+     */
+    private static void redrawWhenClosed(final JMenu menu,
+            final BoardPanel panel) {
+        menu.addMenuListener(new MenuListener() {
+            public void menuSelected(MenuEvent e) {
+                panel.render();
+            }
+
+            public void menuDeselected(MenuEvent e) {
+                panel.render();
+            }
+
+            public void menuCanceled(MenuEvent e) {
+                panel.render();
+            }
+        });
     }
 
     private static ActionListener levelListener(final BoardPanel panel,
