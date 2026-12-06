@@ -47,7 +47,7 @@ public final class BoardPanel extends Canvas {
     private GameState game;
 
     /** Controller per player id: -1 human, 1-3 computer at that level. */
-    private final int[] aiLevel;
+    private int[] aiLevel;
     /** Bumped on every new game; invalidates in-flight computer moves. */
     private int epoch;
     private boolean aiThinking;
@@ -95,11 +95,7 @@ public final class BoardPanel extends Canvas {
         addKeyListener(new KeyAdapter() {
             public void keyPressed(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.VK_R) {
-                    game = newGame();
-                    epoch++; // invalidate any in-flight computer move
-                    clearSelection();
-                    render();
-                    maybeScheduleAi();
+                    restart();
                 }
             }
         });
@@ -114,6 +110,31 @@ public final class BoardPanel extends Canvas {
         });
         setFocusable(true);
         maybeScheduleAi(); // blue moves first; it may be a computer
+    }
+
+    /** Sets the controller for one player: -1 for a human, 1-3 for the
+     *  computer at that level. Takes effect on the next {@link #restart()}. */
+    public void setLevel(int playerId, int level) {
+        aiLevel[playerId] = level;
+    }
+
+    /** Starts a fresh game, discarding any in-flight computer move. */
+    public void restart() {
+        game = newGame();
+        epoch++;
+        clearSelection();
+        render();
+        maybeScheduleAi();
+    }
+
+    /** The side to move resigns; the opponent wins. */
+    public void resign() {
+        if (game.winner() != null) {
+            return;
+        }
+        game.resign(game.currentTurn());
+        clearSelection();
+        render();
     }
 
     private GameState newGame() {

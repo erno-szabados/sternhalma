@@ -152,4 +152,22 @@ public final class GameStateTest {
         assertEquals("blue did not win", GameState.Player.BLUE, g.winner());
         assertFalse("moves accepted after game over", g.play(mover, target));
     }
+
+    @Test
+    public void resignGivesOpponentTheWin() {
+        BoardGraph board = new BoardGraph();
+        GameState g = new GameState(board, 0, 3);
+
+        assertNull("winner declared too early", g.winner());
+        g.resign(GameState.Player.BLUE);
+        assertEquals("red did not win by resignation",
+            GameState.Player.RED, g.winner());
+
+        // Resignation is a no-op once the game is over.
+        GameState over = new GameState(board, 0, 3);
+        over.resign(GameState.Player.RED);
+        over.resign(GameState.Player.BLUE);
+        assertEquals("later resignation overrode the first",
+            GameState.Player.BLUE, over.winner());
+    }
 }

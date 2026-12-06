@@ -184,6 +184,14 @@ public final class GameState {
         return true;
     }
 
+    /** The given side resigns; the opponent wins. No effect once the game
+     *  is over. */
+    public void resign(Player side) {
+        if (winner == null) {
+            winner = side.opponent();
+        }
+    }
+
     private boolean allHome(Player player) {
         for (int h : home[player.id]) {
             if (owner[h] != player.id) {

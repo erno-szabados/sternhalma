@@ -17,7 +17,7 @@ Java 8 compatibility (`source`/`target` 1.8). Sources live in `src/sternhalma/`.
 
 ## Layout
 
-- `src/sternhalma/Main.java` — entry point; setup dialog (human/computer per side), then opens the game window
+- `src/sternhalma/Main.java` — entry point; Swing window with a menu bar (new game, per-side human/computer 1-3, resign, exit); picking a side's controller starts a new game
 - `src/sternhalma/BoardGraph.java` — hexagram-shaped board graph and move rules
 - `src/sternhalma/GameState.java` — game state (piece placement, turn, win detection)
 - `src/sternhalma/Layout.java` — board geometry for the classic two-player layout
