@@ -48,7 +48,11 @@ public final class BoardPanel extends Canvas {
      *  total (long hop chains are scaled down to fit). */
     private static final int FAST_MOVE_MS = 110;
     private static final int SLOW_MOVE_MS = 3 * FAST_MOVE_MS;
-    private static final int MAX_MOVE_MS = 1200;
+    private static final int MAX_MOVE_MS = 2000;
+    /** Per-segment floor: keeps every segment at several animation frames
+     *  even on very long hop chains, instead of scaling them down to
+     *  teleport between landings. */
+    private static final int MIN_MOVE_MS = 60;
     private static final int FRAME_MS = 15;
 
     /** Current animation speed; slow (a third of the fast speed) by
@@ -175,16 +179,18 @@ public final class BoardPanel extends Canvas {
 
     /**
      * Animates the just-applied move: the piece slides along its landing
-     * path over at most MAX_MOVE_MS. Input stays blocked while it runs; the
-     * next computer move is scheduled when it completes, which also paces
-     * computer-vs-computer games.
+     * path. Long chains are scaled down towards MAX_MOVE_MS but never below
+     * MIN_MOVE_MS per segment, so they stay readable instead of jumping.
+     * Input stays blocked while it runs; the next computer move is
+     * scheduled when it completes, which also paces computer-vs-computer
+     * games.
      */
     private void startAnimation(GameState.Move move, int owner) {
         stopAnimation();
         animPath = move.path;
         animOwner = owner;
         animSegments = move.path.length - 1;
-        animSegMs = Math.max(30,
+        animSegMs = Math.max(MIN_MOVE_MS,
             Math.min(moveMs, maxMoveMs / Math.max(1, animSegments)));
         animStart = System.nanoTime();
         animTimer = new javax.swing.Timer(FRAME_MS,
