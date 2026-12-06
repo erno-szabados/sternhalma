@@ -34,6 +34,16 @@ public final class Main {
                 frame.pack();
                 frame.setLocationRelativeTo(null);
                 frame.setVisible(true);
+                // Never allow a window smaller than the original board:
+                // content size plus window decorations and the menu bar.
+                java.awt.Insets ins = frame.getInsets();
+                JMenuBar bar = frame.getJMenuBar();
+                int menuHeight = bar.getHeight() > 0 ? bar.getHeight()
+                    : bar.getPreferredSize().height;
+                frame.setMinimumSize(new java.awt.Dimension(
+                    panel.getPreferredSize().width + ins.left + ins.right,
+                    panel.getPreferredSize().height + ins.top + ins.bottom
+                        + menuHeight));
             }
         });
     }

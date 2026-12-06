@@ -18,6 +18,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.RenderingHints;
 import java.awt.image.BufferStrategy;
 import java.util.HashMap;
 import java.util.Map;
@@ -97,6 +98,7 @@ public final class BoardPanel extends Canvas {
         this.aiLevel = new int[] {blueLevel, redLevel};
         this.game = newGame();
         setPreferredSize(new Dimension(layout.width(), layout.height()));
+        setMinimumSize(new Dimension(layout.width(), layout.height()));
 
         addMouseListener(new MouseAdapter() {
             public void mousePressed(MouseEvent e) {
@@ -310,13 +312,39 @@ public final class BoardPanel extends Canvas {
         worker.start();
     }
 
-    /** Nearest hole within half a spacing, or -1. */
+    /** Uniform board scale: as large as fits the canvas while keeping the
+     *  board's aspect ratio, never below the original size. */
+    private double boardScale() {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return 1.0;
+        }
+        return Math.max(1.0, Math.min(w / (double) layout.width(),
+            h / (double) layout.height()));
+    }
+
+    /** Top-left corner of the scaled board inside the canvas; the board is
+     *  centred, so the offsets are negative when the canvas is smaller. */
+    private double boardOffsetX() {
+        return (getWidth() - layout.width() * boardScale()) / 2.0;
+    }
+
+    private double boardOffsetY() {
+        return (getHeight() - layout.height() * boardScale()) / 2.0;
+    }
+
+    /** Nearest hole within half a spacing, or -1. Canvas coordinates are
+     *  converted to the unscaled board space first. */
     private int holeAt(int x, int y) {
+        double s = boardScale();
+        int rx = (int) Math.round((x - boardOffsetX()) / s);
+        int ry = (int) Math.round((y - boardOffsetY()) / s);
         int best = -1;
         int bestDist = (Layout.SPACING / 2) * (Layout.SPACING / 2);
         for (int h = 0; h < board.holeCount(); h++) {
-            int dx = layout.x(h) - x;
-            int dy = layout.y(h) - y;
+            int dx = layout.x(h) - rx;
+            int dy = layout.y(h) - ry;
             int dist = dx * dx + dy * dy;
             if (dist < bestDist) {
                 bestDist = dist;
@@ -481,6 +509,14 @@ public final class BoardPanel extends Canvas {
     private void paintBoard(Graphics g) {
         g.setColor(BG);
         g.fillRect(0, 0, getWidth(), getHeight());
+
+        // Everything below is drawn in the unscaled board space; the
+        // transform scales and centres it to fill the canvas.
+        Graphics2D g2 = (Graphics2D) g;
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+            RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.translate(boardOffsetX(), boardOffsetY());
+        g2.scale(boardScale(), boardScale());
 
         int rHole = Layout.SPACING / 4;
         int rPiece = Layout.SPACING / 2 - 3;
