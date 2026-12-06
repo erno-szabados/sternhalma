@@ -187,9 +187,14 @@ public final class BoardPanel extends Canvas {
      */
     private void startAnimation(GameState.Move move, int owner) {
         stopAnimation();
-        animPath = move.path;
+        // Step moves carry a one-element path (just the landing hole);
+        // the animation needs the departure hole too, otherwise it would
+        // compute zero segments and the piece would teleport to its
+        // destination.
+        animPath = move.path.length > 1 ? move.path
+            : new int[] {move.from, move.to};
         animOwner = owner;
-        animSegments = move.path.length - 1;
+        animSegments = animPath.length - 1;
         animSegMs = Math.max(MIN_MOVE_MS,
             Math.min(moveMs, maxMoveMs / Math.max(1, animSegments)));
         animStart = System.nanoTime();
@@ -385,15 +390,19 @@ public final class BoardPanel extends Canvas {
     private void drawMovePreview(Graphics g, GameState.Move move) {
         Graphics2D g2 = (Graphics2D) g;
         g2.setColor(PREVIEW_COLOR);
-        for (int i = 0; i + 1 < move.path.length; i++) {
-            int ax = layout.x(move.path[i]);
-            int ay = layout.y(move.path[i]);
-            int bx = layout.x(move.path[i + 1]);
-            int by = layout.y(move.path[i + 1]);
+        // Step moves carry only the landing in their path; add the
+        // departure so the preview shows the step too.
+        int[] path = move.path.length > 1 ? move.path
+            : new int[] {move.from, move.to};
+        for (int i = 0; i + 1 < path.length; i++) {
+            int ax = layout.x(path[i]);
+            int ay = layout.y(path[i]);
+            int bx = layout.x(path[i + 1]);
+            int by = layout.y(path[i + 1]);
             g2.setStroke(PREVIEW_STROKE);
             g2.drawLine(ax, ay, bx, by);
             drawArrowHead(g2, ax, ay, bx, by);
-            int over = jumpedOver(move.path[i], move.path[i + 1]);
+            int over = jumpedOver(path[i], path[i + 1]);
             if (over != -1) {
                 g2.setStroke(new BasicStroke(1.5f));
                 int r = Layout.SPACING / 2;
@@ -535,8 +544,11 @@ public final class BoardPanel extends Canvas {
         // Previous move: outline its landing path.
         GameState.Move last = game.lastMove();
         if (last != null) {
+            // Step moves carry only the landing; outline the step itself.
+            int[] path = last.path.length > 1 ? last.path
+                : new int[] {last.from, last.to};
             g.setColor(MOVE_COLOR);
-            for (int h : last.path) {
+            for (int h : path) {
                 g.drawOval(layout.x(h) - rHole - 3, layout.y(h) - rHole - 3,
                     2 * rHole + 6, 2 * rHole + 6);
             }
