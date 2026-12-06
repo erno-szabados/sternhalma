@@ -75,6 +75,27 @@ public final class Main {
         redrawWhenClosed(player2, panel);
         bar.add(player1);
         bar.add(player2);
+
+        JMenu animation = new JMenu("Animation");
+        ButtonGroup speed = new ButtonGroup();
+        JRadioButtonMenuItem fast = new JRadioButtonMenuItem("Fast");
+        JRadioButtonMenuItem slow = new JRadioButtonMenuItem("Slow", true);
+        speed.add(fast);
+        speed.add(slow);
+        fast.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                panel.setAnimationSpeed(false);
+            }
+        });
+        slow.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                panel.setAnimationSpeed(true);
+            }
+        });
+        animation.add(fast);
+        animation.add(slow);
+        redrawWhenClosed(animation, panel);
+        bar.add(animation);
         return bar;
     }
 

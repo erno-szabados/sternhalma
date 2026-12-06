@@ -43,11 +43,17 @@ public final class BoardPanel extends Canvas {
     private static final BasicStroke PREVIEW_STROKE =
         new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
-    /** Animation timing: milliseconds per path segment (scaled down so the
-     *  total stays under MAX_MOVE_MS for long hop chains). */
-    private static final int MOVE_MS = 110;
+    /** Animation timing: milliseconds per path segment and the cap on the
+     *  total (long hop chains are scaled down to fit). */
+    private static final int FAST_MOVE_MS = 110;
+    private static final int SLOW_MOVE_MS = 3 * FAST_MOVE_MS;
     private static final int MAX_MOVE_MS = 1200;
     private static final int FRAME_MS = 15;
+
+    /** Current animation speed; slow (a third of the fast speed) by
+     *  default. See {@link #setAnimationSpeed(boolean)}. */
+    private int moveMs = SLOW_MOVE_MS;
+    private int maxMoveMs = 3 * MAX_MOVE_MS;
 
     private final BoardGraph board;
     private final Layout layout;
@@ -147,6 +153,13 @@ public final class BoardPanel extends Canvas {
         maybeScheduleAi();
     }
 
+    /** Sets the move animation speed; slow runs at a third of fast. Takes
+     *  effect on the next animated move. */
+    public void setAnimationSpeed(boolean slow) {
+        moveMs = slow ? SLOW_MOVE_MS : FAST_MOVE_MS;
+        maxMoveMs = slow ? 3 * MAX_MOVE_MS : MAX_MOVE_MS;
+    }
+
     /** True while a move animation is running; input and the next computer
      *  move wait for it to finish. */
     private boolean animating() {
@@ -165,7 +178,7 @@ public final class BoardPanel extends Canvas {
         animOwner = owner;
         animSegments = move.path.length - 1;
         animSegMs = Math.max(30,
-            Math.min(MOVE_MS, MAX_MOVE_MS / Math.max(1, animSegments)));
+            Math.min(moveMs, maxMoveMs / Math.max(1, animSegments)));
         animStart = System.nanoTime();
         animTimer = new javax.swing.Timer(FRAME_MS,
             new java.awt.event.ActionListener() {
