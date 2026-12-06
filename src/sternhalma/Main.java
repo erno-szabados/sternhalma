@@ -3,6 +3,8 @@ package sternhalma;
 import java.awt.BorderLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.util.Locale;
+import java.util.prefs.Preferences;
 import javax.swing.ButtonGroup;
 import javax.swing.JFrame;
 import javax.swing.JMenu;
@@ -15,13 +17,21 @@ import javax.swing.event.MenuListener;
 
 /**
  * Entry point: opens the game window with a menu bar for new games, the
- * per-side controllers (human or computer, levels 1-3), resign and exit.
- * Changing a side's controller only configures it; the game itself starts
- * on Game > New game (or the R key).
+ * per-side controllers (human or computer, levels 1-3), resign, exit and
+ * the UI language. Changing a side's controller only configures it; the
+ * game itself starts on Game > New game (or the R key).
+ *
+ * The language choice is remembered in {@link Preferences} and applied to
+ * {@link Messages} before the UI is built; switching it rebuilds the menu
+ * bar.
  */
 public final class Main {
 
+    private static final Preferences PREFS =
+        Preferences.userRoot().node("sternhalma");
+
     public static void main(String[] args) {
+        Messages.setLocale(savedLocale());
         final BoardGraph board = new BoardGraph();
         final Layout layout = new Layout(board);
         SwingUtilities.invokeLater(new Runnable() {
@@ -48,24 +58,39 @@ public final class Main {
         });
     }
 
+    /** The language saved in the preferences, English when unset. */
+    private static Locale savedLocale() {
+        return localeFromCode(PREFS.get("language", "en"));
+    }
+
+    private static Locale localeFromCode(String code) {
+        if ("hu".equals(code)) {
+            return Locale.forLanguageTag("hu");
+        }
+        if ("de".equals(code)) {
+            return Locale.GERMAN;
+        }
+        return Locale.ENGLISH;
+    }
+
     private static JMenuBar buildMenuBar(final JFrame frame,
             final BoardPanel panel) {
         JMenuBar bar = new JMenuBar();
 
-        JMenu game = new JMenu("Game");
-        JMenuItem newGame = new JMenuItem("New game");
+        JMenu game = new JMenu(Messages.get("menu.game"));
+        JMenuItem newGame = new JMenuItem(Messages.get("menu.newGame"));
         newGame.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 panel.restart();
             }
         });
-        JMenuItem resign = new JMenuItem("Resign");
+        JMenuItem resign = new JMenuItem(Messages.get("menu.resign"));
         resign.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 panel.resign();
             }
         });
-        JMenuItem exit = new JMenuItem("Exit");
+        JMenuItem exit = new JMenuItem(Messages.get("menu.exit"));
         exit.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 frame.dispose();
@@ -79,17 +104,21 @@ public final class Main {
         redrawWhenClosed(game, panel);
         bar.add(game);
 
-        JMenu player1 = playerMenu("Player 1", panel, GameState.Player.BLUE.id);
+        JMenu player1 = playerMenu("player1", panel,
+            GameState.Player.BLUE.id);
         redrawWhenClosed(player1, panel);
-        JMenu player2 = playerMenu("Player 2", panel, GameState.Player.RED.id);
+        JMenu player2 = playerMenu("player2", panel,
+            GameState.Player.RED.id);
         redrawWhenClosed(player2, panel);
         bar.add(player1);
         bar.add(player2);
 
-        JMenu animation = new JMenu("Animation");
+        JMenu animation = new JMenu(Messages.get("menu.animation"));
         ButtonGroup speed = new ButtonGroup();
-        JRadioButtonMenuItem fast = new JRadioButtonMenuItem("Fast");
-        JRadioButtonMenuItem slow = new JRadioButtonMenuItem("Slow", true);
+        JRadioButtonMenuItem fast = new JRadioButtonMenuItem(
+            Messages.get("menu.fast"), !panel.isSlowAnimation());
+        JRadioButtonMenuItem slow = new JRadioButtonMenuItem(
+            Messages.get("menu.slow"), panel.isSlowAnimation());
         speed.add(fast);
         speed.add(slow);
         fast.addActionListener(new ActionListener() {
@@ -106,28 +135,67 @@ public final class Main {
         animation.add(slow);
         redrawWhenClosed(animation, panel);
         bar.add(animation);
+
+        JMenu language = languageMenu(frame, panel);
+        redrawWhenClosed(language, panel);
+        bar.add(language);
         return bar;
     }
 
     /** Menu with the controller choices for one side; picking one sets the
      *  controller and takes effect when a new game is started. */
-    private static JMenu playerMenu(String title, final BoardPanel panel,
+    private static JMenu playerMenu(String titleKey, final BoardPanel panel,
             final int playerId) {
-        JMenu menu = new JMenu(title);
+        JMenu menu = new JMenu(Messages.get("menu." + titleKey));
         ButtonGroup group = new ButtonGroup();
-        JRadioButtonMenuItem human = new JRadioButtonMenuItem("Human", true);
+        JRadioButtonMenuItem human =
+            new JRadioButtonMenuItem(Messages.get("menu.human"), true);
         human.addActionListener(levelListener(panel, playerId, -1));
         group.add(human);
         menu.add(human);
         for (int level = AiPlayer.MIN_LEVEL; level <= AiPlayer.MAX_LEVEL;
                 level++) {
-            JRadioButtonMenuItem item =
-                new JRadioButtonMenuItem("Computer " + level);
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(
+                Messages.get("menu.computer", level));
             item.addActionListener(levelListener(panel, playerId, level));
             group.add(item);
             menu.add(item);
         }
         return menu;
+    }
+
+    /** Language menu with endonyms; picking one switches the UI language
+     *  immediately, remembers it in the preferences and rebuilds the menu
+     *  bar so all labels follow. */
+    private static JMenu languageMenu(final JFrame frame,
+            final BoardPanel panel) {
+        JMenu menu = new JMenu(Messages.get("menu.language"));
+        ButtonGroup group = new ButtonGroup();
+        Locale current = Messages.getLocale();
+        addLanguageItem(menu, group, Messages.get("menu.english"),
+            Locale.ENGLISH, "en", current, frame, panel);
+        addLanguageItem(menu, group, Messages.get("menu.hungarian"),
+            Locale.forLanguageTag("hu"), "hu", current, frame, panel);
+        addLanguageItem(menu, group, Messages.get("menu.german"),
+            Locale.GERMAN, "de", current, frame, panel);
+        return menu;
+    }
+
+    private static void addLanguageItem(JMenu menu, ButtonGroup group,
+            String label, final Locale locale, final String code,
+            Locale current, final JFrame frame, final BoardPanel panel) {
+        JRadioButtonMenuItem item = new JRadioButtonMenuItem(label,
+            locale.getLanguage().equals(current.getLanguage()));
+        item.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                Messages.setLocale(locale);
+                PREFS.put("language", code);
+                frame.setJMenuBar(buildMenuBar(frame, panel));
+                frame.validate();
+            }
+        });
+        group.add(item);
+        menu.add(item);
     }
 
     /**

@@ -35,6 +35,10 @@
     <mkdir dir="${build.dir}"/>
     <javac srcdir="${src.dir}" destdir="${build.dir}"
            source="1.8" target="1.8" includeantruntime="false" debug="true"/>
+    <!-- Resource bundles (messages*.properties) next to the classes. -->
+    <copy todir="${build.dir}">
+      <fileset dir="${src.dir}" includes="**/*.properties"/>
+    </copy>
   </target>
 
   <target name="compile-tests" depends="ivy-resolve,compile" description="Compile JUnit tests">

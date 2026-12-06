@@ -17,10 +17,12 @@ Java 8 compatibility (`source`/`target` 1.8). Sources live in `src/sternhalma/`.
 
 ## Layout
 
-- `src/sternhalma/Main.java` — entry point; Swing window with a menu bar (new game, per-side human/computer 1-3, resign, exit, animation speed fast/slow); picking a side's controller only configures it, New game starts play
+- `src/sternhalma/Main.java` — entry point; Swing window with a menu bar (new game, per-side human/computer 1-3, resign, exit, animation speed fast/slow, language); picking a side's controller only configures it, New game starts play
 - `src/sternhalma/BoardGraph.java` — hexagram-shaped board graph and move rules
 - `src/sternhalma/GameState.java` — game state (piece placement, turn, win detection)
 - `src/sternhalma/Layout.java` — board geometry for the classic two-player layout
+- `src/sternhalma/Messages.java` — localized UI strings via ResourceBundle; language chosen in the menu, saved in java.util.prefs
+- `src/sternhalma/messages*.properties` — translations: English (default), Hungarian, German (non-ASCII as \u escapes; Java 8 reads .properties as ISO-8859-1)
 - `src/sternhalma/BoardPanel.java` — canvas UI (double-buffered via `BufferStrategy`); runs the computer opponent on a background thread
 - `src/sternhalma/AiPlayer.java` — computer opponent: negamax + alpha-beta, iterative deepening with time budgets, levels 1-3 (depths 1/2/4)
 - `src/sternhalma/Evaluator.java` — static position evaluation for the AI (greedy piece-to-home assignment)

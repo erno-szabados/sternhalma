@@ -155,6 +155,11 @@ public final class BoardPanel extends Canvas {
         maybeScheduleAi();
     }
 
+    /** True while the slow animation speed is selected (the default). */
+    public boolean isSlowAnimation() {
+        return moveMs == SLOW_MOVE_MS;
+    }
+
     /** Sets the move animation speed; slow runs at a third of fast. Takes
      *  effect on the next animated move. */
     public void setAnimationSpeed(boolean slow) {
@@ -603,16 +608,21 @@ public final class BoardPanel extends Canvas {
 
     private String statusText() {
         if (!started) {
-            return "Game not started - Game > New game, or press R";
+            return Messages.get("status.notStarted");
         }
         if (game.winner() != null) {
-            return game.winner().name() + " wins - press R for a new game";
+            return Messages.get("status.wins", playerName(game.winner()));
         }
         int level = aiLevel[game.currentTurn().id];
         if (level > 0) {
-            return game.currentTurn().name() + " (computer, level " + level
-                + ") thinking...";
+            return Messages.get("status.thinking",
+                playerName(game.currentTurn()), level);
         }
-        return game.currentTurn().name() + " to move";
+        return Messages.get("status.toMove", playerName(game.currentTurn()));
+    }
+
+    private static String playerName(GameState.Player player) {
+        return Messages.get(player == GameState.Player.BLUE ? "player.blue"
+            : "player.red");
     }
 }
