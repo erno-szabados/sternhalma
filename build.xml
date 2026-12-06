@@ -3,6 +3,8 @@
 
   <property name="src.dir" location="src"/>
   <property name="build.dir" location="build"/>
+  <property name="jar.file" value="sternhalma.jar"/>
+  <property name="main.class" value="sternhalma.Main"/>
 
   <target name="clean" description="Remove build output">
     <delete dir="${build.dir}"/>
@@ -14,7 +16,17 @@
            source="1.8" target="1.8" includeantruntime="false" debug="true"/>
   </target>
 
-  <target name="build" depends="compile" description="Build the classes"/>
+  <target name="jar" depends="compile" description="Package the compiled classes into a runnable jar">
+    <jar destfile="${build.dir}/${jar.file}" basedir="${build.dir}">
+      <manifest>
+        <attribute name="Main-Class" value="${main.class}"/>
+        <attribute name="Implementation-Title" value="sternhalma"/>
+        <attribute name="Implementation-Version" value="1.0"/>
+      </manifest>
+    </jar>
+  </target>
+
+  <target name="build" depends="jar" description="Compile and package the jar"/>
 
   <target name="test" depends="build" description="Run headless self-tests">
     <java classname="sternhalma.SelfTest" fork="true" failonerror="true">
