@@ -14,7 +14,8 @@ import javax.swing.SwingUtilities;
 /**
  * Entry point: opens the game window with a menu bar for new games, the
  * per-side controllers (human or computer, levels 1-3), resign and exit.
- * Changing a side's controller applies it and starts a new game.
+ * Changing a side's controller only configures it; the game itself starts
+ * on Game > New game (or the R key).
  */
 public final class Main {
 
@@ -70,8 +71,8 @@ public final class Main {
         return bar;
     }
 
-    /** Menu with the controller choices for one side; picking one applies
-     *  it and starts a new game with the new setup. */
+    /** Menu with the controller choices for one side; picking one sets the
+     *  controller and takes effect when a new game is started. */
     private static JMenu playerMenu(String title, final BoardPanel panel,
             final int playerId) {
         JMenu menu = new JMenu(title);
@@ -96,7 +97,6 @@ public final class Main {
         return new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 panel.setLevel(playerId, level);
-                panel.restart();
             }
         };
     }

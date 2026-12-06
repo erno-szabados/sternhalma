@@ -52,6 +52,9 @@ public final class BoardPanel extends Canvas {
     private int epoch;
     private boolean aiThinking;
 
+    /** False until a game is explicitly started (New game / R); the board
+     *  then ignores input and does not let a computer player move. */
+    private boolean started;
     private int selected = -1;
     private int hover = -1;
     private final Map<Integer, GameState.Move> movesTo =
@@ -109,7 +112,6 @@ public final class BoardPanel extends Canvas {
             }
         });
         setFocusable(true);
-        maybeScheduleAi(); // blue moves first; it may be a computer
     }
 
     /** Sets the controller for one player: -1 for a human, 1-3 for the
@@ -122,6 +124,7 @@ public final class BoardPanel extends Canvas {
     public void restart() {
         game = newGame();
         epoch++;
+        started = true;
         clearSelection();
         render();
         maybeScheduleAi();
@@ -129,7 +132,7 @@ public final class BoardPanel extends Canvas {
 
     /** The side to move resigns; the opponent wins. */
     public void resign() {
-        if (game.winner() != null) {
+        if (!started || game.winner() != null) {
             return;
         }
         game.resign(game.currentTurn());
@@ -150,7 +153,7 @@ public final class BoardPanel extends Canvas {
 
     private void handleClick(int x, int y) {
         requestFocus();
-        if (game.winner() != null || isComputerTurn()) {
+        if (!started || game.winner() != null || isComputerTurn()) {
             return;
         }
         int hole = holeAt(x, y);
@@ -437,6 +440,9 @@ public final class BoardPanel extends Canvas {
     }
 
     private String statusText() {
+        if (!started) {
+            return "Game not started - Game > New game, or press R";
+        }
         if (game.winner() != null) {
             return game.winner().name() + " wins - press R for a new game";
         }
