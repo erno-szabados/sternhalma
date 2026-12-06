@@ -10,6 +10,7 @@ import javax.swing.JFrame;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.SwingUtilities;
 import javax.swing.event.MenuEvent;
@@ -26,6 +27,10 @@ import javax.swing.event.MenuListener;
  * bar.
  */
 public final class Main {
+
+    /** Game version, shown in Help > About and stamped into the jar name
+     *  and manifest by build.xml (keep the two in sync). */
+    public static final String VERSION = "1.0";
 
     private static final Preferences PREFS =
         Preferences.userRoot().node("sternhalma");
@@ -139,6 +144,20 @@ public final class Main {
         JMenu language = languageMenu(frame, panel);
         redrawWhenClosed(language, panel);
         bar.add(language);
+
+        JMenu help = new JMenu(Messages.get("menu.help"));
+        JMenuItem about = new JMenuItem(Messages.get("menu.about"));
+        about.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                JOptionPane.showMessageDialog(frame,
+                    Messages.get("about.message", VERSION),
+                    Messages.get("about.title"),
+                    JOptionPane.INFORMATION_MESSAGE);
+            }
+        });
+        help.add(about);
+        redrawWhenClosed(help, panel);
+        bar.add(help);
         return bar;
     }
 

@@ -5,7 +5,9 @@
   <property name="test.dir" location="test"/>
   <property name="build.dir" location="build"/>
   <property name="test.build.dir" location="build/test"/>
-  <property name="jar.file" value="sternhalma.jar"/>
+  <!-- Game version; keep in sync with sternhalma.Main.VERSION. -->
+  <property name="version" value="1.0"/>
+  <property name="jar.file" value="sternhalma-${version}.jar"/>
   <property name="main.class" value="sternhalma.Main"/>
   <property name="ivy.jar" location="/usr/share/java/ivy.jar"/>
   <property name="ivy.cache.dir" location="ivy-cache"/>
@@ -57,7 +59,7 @@
       <manifest>
         <attribute name="Main-Class" value="${main.class}"/>
         <attribute name="Implementation-Title" value="sternhalma"/>
-        <attribute name="Implementation-Version" value="1.0"/>
+        <attribute name="Implementation-Version" value="${version}"/>
       </manifest>
     </jar>
   </target>

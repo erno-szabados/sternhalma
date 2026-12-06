@@ -6,11 +6,11 @@ Sternhalma (Chinese checkers) — a hot-seat two-player Java Swing/AWT board gam
 
 Ant (no Maven/Gradle):
 
-- `ant` — compile + package `build/sternhalma.jar` (default target, includes the jar)
+- `ant` — compile + package `build/sternhalma-<version>.jar` (default target, includes the jar)
 - `ant test` — run the JUnit tests (requires network on first run); no display needed
 - `ant run` — launch the game (needs a display)
 - `ant jar` — package the game
-- `java -jar build/sternhalma.jar` — run the packaged jar (needs a display)
+- `java -jar build/sternhalma-<version>.jar` — run the packaged jar (needs a display)
 - `ivy` — dependency management: `ivy.xml` declares JUnit 4.13.2; `ant` resolves it via the `ivy-resolve` target (2.5.0 is installed in `/usr/share/java/ivy.jar`, call with `java -jar /usr/share/java/ivy.jar`)
 
 Java 8 compatibility (`source`/`target` 1.8). Sources live in `src/sternhalma/`.
@@ -28,6 +28,11 @@ Java 8 compatibility (`source`/`target` 1.8). Sources live in `src/sternhalma/`.
 - `src/sternhalma/Evaluator.java` — static position evaluation for the AI (greedy piece-to-home assignment)
 - `test/sternhalma/` — JUnit 4 tests (same package as `src/`)
 - `docs/rules.txt` — game rules (reference material; gitignored)
+
+## Versioning
+
+- The game version (`sternhalma.Main.VERSION`, currently 1.0) is shown in Help > About.
+- `build.xml` defines a `version` property used for the jar filename (`sternhalma-<version>.jar`) and the `Implementation-Version` manifest entry; bump it together with `Main.VERSION`.
 
 ## Conventions
 
