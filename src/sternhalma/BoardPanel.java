@@ -5,6 +5,7 @@ import java.awt.Canvas;
 import java.awt.Color;
 import java.awt.Container;
 import java.awt.Dimension;
+import java.awt.EventQueue;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Window;
@@ -22,10 +23,11 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Canvas-based UI for a hot-seat two-player game. Click one of your pieces to
- * see its legal destinations, hover a destination to preview the route the
- * piece would take, click it to move; the previous move is outlined in green.
- * Press R to start a new game.
+ * Canvas-based UI for a two-player game, optionally against the computer
+ * (see {@link AiPlayer}). Click one of your pieces to see its legal
+ * destinations, hover a destination to preview the route the piece would
+ * take, click it to move; the previous move is outlined in green. Press R
+ * to start a new game.
  */
 public final class BoardPanel extends Canvas {
 
@@ -44,14 +46,30 @@ public final class BoardPanel extends Canvas {
     private final Layout layout;
     private GameState game;
 
+    /** Controller per player id: -1 human, 1-3 computer at that level. */
+    private final int[] aiLevel;
+    /** Bumped on every new game; invalidates in-flight computer moves. */
+    private int epoch;
+    private boolean aiThinking;
+
     private int selected = -1;
     private int hover = -1;
     private final Map<Integer, GameState.Move> movesTo =
         new HashMap<Integer, GameState.Move>();
 
     public BoardPanel(BoardGraph board, Layout layout) {
+        this(board, layout, -1, -1);
+    }
+
+    /**
+     * @param blueLevel controller for blue: -1 for a human player, 1-3 for
+     *                  the computer at the matching level
+     * @param redLevel  controller for red, same scheme
+     */
+    public BoardPanel(BoardGraph board, Layout layout, int blueLevel, int redLevel) {
         this.board = board;
         this.layout = layout;
+        this.aiLevel = new int[] {blueLevel, redLevel};
         this.game = newGame();
         setPreferredSize(new Dimension(layout.width(), layout.height()));
 
@@ -78,8 +96,10 @@ public final class BoardPanel extends Canvas {
             public void keyPressed(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.VK_R) {
                     game = newGame();
+                    epoch++; // invalidate any in-flight computer move
                     clearSelection();
                     render();
+                    maybeScheduleAi();
                 }
             }
         });
@@ -93,6 +113,7 @@ public final class BoardPanel extends Canvas {
             }
         });
         setFocusable(true);
+        maybeScheduleAi(); // blue moves first; it may be a computer
     }
 
     private GameState newGame() {
@@ -108,7 +129,7 @@ public final class BoardPanel extends Canvas {
 
     private void handleClick(int x, int y) {
         requestFocus();
-        if (game.winner() != null) {
+        if (game.winner() != null || isComputerTurn()) {
             return;
         }
         int hole = holeAt(x, y);
@@ -127,6 +148,51 @@ public final class BoardPanel extends Canvas {
             clearSelection();
         }
         render();
+        maybeScheduleAi();
+    }
+
+    private boolean isComputerTurn() {
+        return aiLevel[game.currentTurn().id] > 0;
+    }
+
+    /**
+     * Starts the computer player on a background thread when it is their
+     * turn. The search reads the game state once, at the start; the epoch
+     * counter then discards results that belong to an older game (R pressed
+     * while the computer was thinking). Applying a move chains into another
+     * call, so computer-vs-computer games play themselves out.
+     */
+    private void maybeScheduleAi() {
+        if (aiThinking || game.winner() != null || !isComputerTurn()) {
+            return;
+        }
+        final GameState.Player side = game.currentTurn();
+        final int level = aiLevel[side.id];
+        final int gameEpoch = epoch;
+        final AiPlayer ai = new AiPlayer(board, level);
+        aiThinking = true;
+        render(); // show the "thinking" status right away
+        Thread worker = new Thread(new Runnable() {
+            public void run() {
+                final int[] move = ai.chooseMove(game);
+                EventQueue.invokeLater(new Runnable() {
+                    public void run() {
+                        aiThinking = false;
+                        if (gameEpoch != epoch || move == null
+                                || game.winner() != null
+                                || game.currentTurn() != side) {
+                            return;
+                        }
+                        game.play(move[0], move[1]);
+                        clearSelection();
+                        render();
+                        maybeScheduleAi();
+                    }
+                });
+            }
+        }, "sternhalma-ai");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /** Nearest hole within half a spacing, or -1. */
@@ -352,6 +418,11 @@ public final class BoardPanel extends Canvas {
     private String statusText() {
         if (game.winner() != null) {
             return game.winner().name() + " wins - press R for a new game";
+        }
+        int level = aiLevel[game.currentTurn().id];
+        if (level > 0) {
+            return game.currentTurn().name() + " (computer, level " + level
+                + ") thinking...";
         }
         return game.currentTurn().name() + " to move";
     }
