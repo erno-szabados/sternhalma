@@ -8,13 +8,14 @@ The first player to get all their pieces into home wins.
 
 ## Setup
 
-- Two players, hot-seat: **Blue** starts on the top tip triangle, **Red** on the
-  opposite (bottom) tip.
-- Each player has **10 pieces**, placed on their own tip triangle.
+- Two sides: **Blue** starts on the top tip triangle, **Red** on the opposite
+  (bottom) tip. Each side is played by a human (hot-seat) or by the computer
+  (levels 1-3).
+- Each side has **10 pieces**, placed on their own tip triangle.
 - Each player's home is the **opponent's** starting corner (this project follows
   the "hop across" variation).
 - The board is 121 holes: a 61-hole central hexagon plus six 10-hole tip triangles.
-- Turns alternate, clockwise around the board.
+- **Blue moves first**; after that, turns alternate.
 
 ## How to move
 
@@ -35,6 +36,6 @@ Constraints:
 
 ## Winning
 
-The first player to get all 10 pieces into their home triangle wins. In longer
-formats (3–6 players), play continues for second, third, fourth, fifth, and
-last places; this implementation ends the game once a winner is decided.
+The first player to get all 10 pieces into their home triangle wins.
+Either side may also **resign**, which immediately awards the win to the
+opponent. The game ends as soon as a winner is decided.
