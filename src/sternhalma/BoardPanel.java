@@ -547,8 +547,14 @@ public final class BoardPanel extends Canvas {
             }
         }
 
+        // Status row: a disc in the colour of the side to move (the winner
+        // once the game is over), then the status text.
+        int statusOwner = game.winner() != null ? game.winner().id
+            : game.currentTurn().id;
+        int rStatus = 7;
+        drawPiece(g, 8 + rStatus, 14, statusOwner, rStatus);
         g.setColor(Color.BLACK);
-        g.drawString(statusText(), 8, 18);
+        g.drawString(statusText(), 8 + 2 * rStatus + 6, 18);
     }
 
     /** A filled piece disc with an outline, centred on (x, y). */
