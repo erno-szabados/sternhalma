@@ -388,8 +388,10 @@ public final class BoardPanel extends Canvas {
             game.play(mv.from, mv.to);
             startAnimation(mv, side);
             clearSelection();
+            // A human's move can only earn a compliment from the computer
+            // opponent, so that persona is the one speaking.
             showBanter(engine.onMove(game, side, aiLevel, homeBefore),
-                side);
+                speakerOf(side, aiLevel));
         } else {
             clearSelection();
         }
@@ -401,6 +403,17 @@ public final class BoardPanel extends Canvas {
 
     private boolean isComputerTurn() {
         return aiLevel[game.currentTurn().id] > 0;
+    }
+
+    /** The persona speaking after a move by {@code sideId}: the side's own
+     *  computer when it has one, else the opponent's (the human's moves
+     *  only ever earn a compliment from the computer opponent). */
+    private int speakerOf(int sideId, int[] levels) {
+        if (levels[sideId] > 0) {
+            return sideId;
+        }
+        return sideId == GameState.Player.BLUE.id
+            ? GameState.Player.RED.id : GameState.Player.BLUE.id;
     }
 
     /**

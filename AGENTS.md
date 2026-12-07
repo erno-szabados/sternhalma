@@ -26,6 +26,7 @@ Java 8 compatibility (`source`/`target` 1.8). Sources live in `src/sternhalma/`.
 - `src/sternhalma/messages*.properties` — translations: English (default), Hungarian, German (non-ASCII as \u escapes; Java 8 reads .properties as ISO-8859-1)
 - `src/sternhalma/BoardPanel.java` — canvas UI (double-buffered via `BufferStrategy`); runs the computer opponent on a background thread
 - `src/sternhalma/AiPlayer.java` — computer opponent: negamax + alpha-beta, iterative deepening with time budgets, levels 1-3 (depths 1/2/4)
+- `src/sternhalma/BanterEngine.java` — the computer personas' one-line remarks (C.A.D.E.T. / Vanguard-4 / OVERMIND); move-based cooldown so banter stays in sync with gameplay, milestone lines (greetings, wins, resignations) always speak
 - `src/sternhalma/Evaluator.java` — static position evaluation for the AI (greedy piece-to-home assignment)
 - `test/sternhalma/` — JUnit 4 tests (same package as `src/`)
 - `docs/rules.txt` — game rules (reference material; gitignored)

@@ -13,26 +13,19 @@ import org.junit.Test;
 
 /**
  * Tests for the banter engine. Headless, like the rest of the suite: the
- * clock is injected, so the cooldown is deterministic, and the game
+ * cooldown counts moves (injected, so it is deterministic), and the game
  * positions are crafted through the arbitrary-position {@link GameState}
  * constructor.
  */
 public class BanterEngineTest {
 
-    /** A clock the test moves by hand. */
-    private static final class TestClock implements BanterEngine.Clock {
-        long now = 1000000L;
-
-        public long now() {
-            return now;
-        }
-    }
+    /** The cooldown used in the tests: two moves between ordinary lines. */
+    private static final int COOLDOWN = 2;
 
     private final BoardGraph board = new BoardGraph();
     private final Layout layout = new Layout(board);
-    private final TestClock clock = new TestClock();
     private final BanterEngine engine =
-        new BanterEngine(board, clock, 15000L);
+        new BanterEngine(board, COOLDOWN);
 
     /** A standard game (the standard deal, nothing played yet). */
     private GameState standardGame() {
@@ -96,13 +89,69 @@ public class BanterEngineTest {
     }
 
     @Test
-    public void cooldownSuppressesTheNextLine() {
+    public void cooldownCountsMoves() {
         int[] blueIsComputer = {1, -1};
+        // The milestone greeting restarts the cooldown count.
         assertNotNull(engine.onGameStart(standardGame(), blueIsComputer));
-        // Same instant: the cooldown is still running.
-        assertNull(engine.onGameStart(standardGame(), blueIsComputer));
-        clock.now += 15000L;
-        assertNotNull(engine.onGameStart(standardGame(), blueIsComputer));
+        // Ordinary lines need COOLDOWN moves between them: the first move
+        // after a line is silent, the next one may speak again.
+        assertNull("an ordinary line must respect the cooldown",
+            gatedLine(engine, blueIsComputer));
+        assertNotNull("the line comes once the cooldown passed",
+            gatedLine(engine, blueIsComputer));
+    }
+
+    /** An ordinary (cooldown-gated) line: a blue computer's slow step.
+     *  Builds a single-piece position so the step is always available
+     *  (the pieces of the standard deal have no empty neighbour to step
+     *  to: the tips of the board are packed). */
+    private String gatedLine(BanterEngine engine, int[] ai) {
+        Evaluator ev = new Evaluator(board);
+        GameState game = standardGame();
+        ev.setHome(GameState.Player.BLUE, game.homeOf(GameState.Player.BLUE));
+        ev.setHome(GameState.Player.RED, game.homeOf(GameState.Player.RED));
+        int[] min = ev.minDistances(GameState.Player.BLUE);
+        int[] blueHome = game.homeOf(GameState.Player.BLUE);
+        int[] redHome = game.homeOf(GameState.Player.RED);
+        int from = -1;
+        int to = -1;
+        for (int h = 0; h < BoardGraph.HOLE_COUNT && from == -1; h++) {
+            if (inSet(blueHome, h) || inSet(redHome, h)) {
+                continue;
+            }
+            for (int n : board.neighbors(h)) {
+                if (min[n] >= min[h]) {
+                    from = h;
+                    to = n;
+                    break;
+                }
+            }
+        }
+        assertTrue("no slow step found", from != -1);
+        int[] owner = emptyOwners();
+        owner[from] = GameState.Player.BLUE.id;
+        GameState pos = position(owner);
+        assertTrue(pos.play(from, to));
+        return engine.onMove(pos, GameState.Player.BLUE.id, ai, 0);
+    }
+
+    @Test
+    public void milestonesAlwaysSpeak() {
+        int[] blueIsComputer = {1, -1};
+        // An ordinary line, then immediately a milestone: the greeting
+        // comes anyway.
+        assertNotNull(gatedLine(engine, blueIsComputer));
+        assertEquals(Messages.get("banter.greeting.1"),
+            engine.onGameStart(standardGame(), blueIsComputer));
+        assertEquals(Messages.get("banter.greeting.1"),
+            engine.onLevelChange(standardGame(),
+                GameState.Player.BLUE.id, 1));
+        GameState resigned = standardGame();
+        resigned.resign(GameState.Player.BLUE); // red wins...
+        assertNull(engine.onResign(resigned, blueIsComputer));
+        // ...and the winning computer's comment is a milestone.
+        assertEquals(Messages.get("banter.resign"),
+            engine.onResign(resigned, new int[] {-1, 1}));
     }
 
     @Test
@@ -143,10 +192,10 @@ public class BanterEngineTest {
         assertEquals(Messages.get("banter.lead.1"),
             engine.onMove(pos, GameState.Player.BLUE.id, blueIsComputer,
                 3));
-        // Immediately again: the cooldown holds the next line back.
+        // Immediately again: the cooldown holds the next line back; the
+        // line comes on the next move.
         assertNull(engine.onMove(pos, GameState.Player.BLUE.id,
             blueIsComputer, 3));
-        clock.now += 15000L;
         assertEquals(Messages.get("banter.lead.1"),
             engine.onMove(pos, GameState.Player.BLUE.id, blueIsComputer,
                 3));
@@ -256,6 +305,93 @@ public class BanterEngineTest {
         assertEquals(Messages.get("banter.closeWin"),
             engine.onMove(pos, GameState.Player.BLUE.id, blueIsComputer,
                 BoardGraph.TIP_SIZE - 1));
+    }
+
+    @Test
+    public void plainWinAlwaysGetsAComment() {
+        // Blue nine in home plus one piece finishing the set wins; red
+        // sits with a single piece in its home, so the win is comfortable.
+        GameState game = standardGame();
+        int[] blueHome = game.homeOf(GameState.Player.BLUE);
+        int[] redHome = game.homeOf(GameState.Player.RED);
+        int emptyIdx = -1;
+        int from = -1;
+        int to = -1;
+        search:
+        for (int e = 0; e < BoardGraph.TIP_SIZE; e++) {
+            int[] owner = emptyOwners();
+            for (int i = 0; i < BoardGraph.TIP_SIZE; i++) {
+                if (i != e) {
+                    owner[blueHome[i]] = GameState.Player.BLUE.id;
+                }
+            }
+            owner[redHome[0]] = GameState.Player.RED.id;
+            for (int x = 0; x < BoardGraph.HOLE_COUNT; x++) {
+                if (inSet(blueHome, x) || x == redHome[0]) {
+                    continue;
+                }
+                owner[x] = GameState.Player.BLUE.id;
+                GameState probe = position(owner);
+                for (GameState.Move m : probe.movesFrom(x)) {
+                    if (m.to == blueHome[e]) {
+                        emptyIdx = e;
+                        from = x;
+                        to = m.to;
+                        break search;
+                    }
+                }
+            }
+        }
+        assertTrue("no winning move found", from != -1);
+        int[] owner = emptyOwners();
+        for (int i = 0; i < BoardGraph.TIP_SIZE; i++) {
+            if (i != emptyIdx) {
+                owner[blueHome[i]] = GameState.Player.BLUE.id;
+            }
+        }
+        owner[redHome[0]] = GameState.Player.RED.id;
+        owner[from] = GameState.Player.BLUE.id;
+        GameState pos = position(owner);
+        assertTrue(pos.play(from, to));
+        assertEquals(GameState.Player.BLUE, pos.winner());
+
+        int[] blueIsComputer = {1, -1};
+        assertEquals(Messages.get("banter.win.1"),
+            engine.onMove(pos, GameState.Player.BLUE.id, blueIsComputer,
+                BoardGraph.TIP_SIZE - 1));
+        // A win is a milestone: it speaks again even within the cooldown.
+        assertEquals(Messages.get("banter.win.1"),
+            engine.onMove(pos, GameState.Player.BLUE.id, blueIsComputer,
+                BoardGraph.TIP_SIZE - 1));
+    }
+
+    @Test
+    public void computerComplimentsAGoodHumanMove() {
+        // A human's poor (slow) move earns nothing...
+        assertNull(gatedLine(engine, new int[] {-1, 2}));
+        // ...but a human stepping a piece into home is praised by the
+        // computer opponent.
+        GameState game = standardGame();
+        int[] blueHome = game.homeOf(GameState.Player.BLUE);
+        int[] owner = emptyOwners();
+        owner[blueHome[0]] = GameState.Player.BLUE.id;
+        int target = blueHome[1];
+        int from = -1;
+        for (int n : board.neighbors(target)) {
+            if (!inSet(blueHome, n)) {
+                from = n;
+                break;
+            }
+        }
+        assertTrue("no piece next to home found", from != -1);
+        owner[from] = GameState.Player.BLUE.id;
+        GameState pos = position(owner);
+        assertTrue(pos.play(from, target));
+
+        int[] redIsComputer = {-1, 2};
+        assertEquals(Messages.get("banter.compliment.2"),
+            engine.onMove(pos, GameState.Player.BLUE.id, redIsComputer,
+                0));
     }
 
     @Test

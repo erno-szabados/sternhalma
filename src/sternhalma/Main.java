@@ -195,7 +195,8 @@ public final class Main {
         for (int level = AiPlayer.MIN_LEVEL; level <= AiPlayer.MAX_LEVEL;
                 level++) {
             JRadioButtonMenuItem item = new JRadioButtonMenuItem(
-                Messages.get("menu.computer", level));
+                Messages.get("menu.computer",
+                    BanterEngine.personaName(level), level));
             item.addActionListener(levelListener(panel, playerId, level));
             group.add(item);
             menu.add(item);
