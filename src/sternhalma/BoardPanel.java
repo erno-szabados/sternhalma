@@ -464,13 +464,19 @@ public final class BoardPanel extends Canvas {
 
     public void addNotify() {
         super.addNotify();
-        // With ignoreRepaint the system never paints for us, so the first
-        // frame is drawn explicitly: once when the peer appears and again
-        // when the window is actually opened.
+        // With ignoreRepaint the system never paints for us, so frames are
+        // drawn explicitly: when the peer appears, when the window is
+        // opened, and when it is restored from being iconified — the
+        // toolkit may drop the canvas surface while minimized, and nothing
+        // else would repaint it (the board would stay blank).
         Window top = topLevelWindow();
         if (top != null) {
             top.addWindowListener(new WindowAdapter() {
                 public void windowOpened(WindowEvent e) {
+                    render();
+                }
+
+                public void windowDeiconified(WindowEvent e) {
                     render();
                 }
             });
