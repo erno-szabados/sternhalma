@@ -6,6 +6,7 @@ import java.awt.event.ActionListener;
 import java.util.Locale;
 import java.util.prefs.Preferences;
 import javax.swing.ButtonGroup;
+import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JFrame;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
@@ -44,6 +45,12 @@ public final class Main {
                 JFrame frame = new JFrame("Sternhalma");
                 frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
                 BoardPanel panel = new BoardPanel(board, layout, -1, -1);
+                panel.setBanterEnabled(
+                    PREFS.get("banter", "true").equals("true"));
+                panel.setPlayerName(GameState.Player.BLUE.id,
+                    PREFS.get("name.blue", ""));
+                panel.setPlayerName(GameState.Player.RED.id,
+                    PREFS.get("name.red", ""));
                 frame.setJMenuBar(buildMenuBar(frame, panel));
                 frame.getContentPane().add(panel, BorderLayout.CENTER);
                 frame.pack();
@@ -95,6 +102,16 @@ public final class Main {
                 panel.resign();
             }
         });
+        final JCheckBoxMenuItem banter = new JCheckBoxMenuItem(
+            Messages.get("menu.banter"),
+            PREFS.get("banter", "true").equals("true"));
+        banter.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                panel.setBanterEnabled(banter.isSelected());
+                PREFS.put("banter",
+                    String.valueOf(banter.isSelected()));
+            }
+        });
         JMenuItem exit = new JMenuItem(Messages.get("menu.exit"));
         exit.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
@@ -105,6 +122,7 @@ public final class Main {
         game.add(newGame);
         game.addSeparator();
         game.add(resign);
+        game.add(banter);
         game.add(exit);
         redrawWhenClosed(game, panel);
         bar.add(game);
@@ -162,7 +180,9 @@ public final class Main {
     }
 
     /** Menu with the controller choices for one side; picking one sets the
-     *  controller and takes effect when a new game is started. */
+     *  controller and takes effect when a new game is started. Also offers
+     *  naming the side: the name shows up in the status bar and in the
+     *  computer's banter ("Jane" against C.A.D.E.T). */
     private static JMenu playerMenu(String titleKey, final BoardPanel panel,
             final int playerId) {
         JMenu menu = new JMenu(Messages.get("menu." + titleKey));
@@ -180,6 +200,23 @@ public final class Main {
             group.add(item);
             menu.add(item);
         }
+        menu.addSeparator();
+        JMenuItem name = new JMenuItem(Messages.get("menu.name"));
+        name.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                String value = (String) JOptionPane.showInputDialog(null,
+                    Messages.get("menu.name.prompt"),
+                    Messages.get("menu." + titleKey),
+                    JOptionPane.PLAIN_MESSAGE);
+                if (value != null) {
+                    value = value.trim();
+                    panel.setPlayerName(playerId, value);
+                    PREFS.put(playerId == GameState.Player.BLUE.id
+                        ? "name.blue" : "name.red", value);
+                }
+            }
+        });
+        menu.add(name);
         return menu;
     }
 
