@@ -6,7 +6,9 @@
   <property name="build.dir" location="build"/>
   <property name="test.build.dir" location="build/test"/>
   <!-- Game version; keep in sync with sternhalma.Main.VERSION. -->
-  <property name="version" value="1.0"/>
+  <property name="version" value="1.1"/>
+  <property name="app.icon" value="sternhalma.png"/>
+  <property name="deb.maintainer" value="erno.szabados@windowslive.com"/>
   <property name="jar.file" value="sternhalma-${version}.jar"/>
   <property name="main.class" value="sternhalma.Main"/>
   <property name="ivy.jar" location="/usr/share/java/ivy.jar"/>
@@ -69,6 +71,8 @@
   <target name="deb" depends="jar" description="Build a Debian package with jpackage (bundles a JRE, needs a display-less build only)">
     <delete dir="${build.dir}/jpackage"/>
     <delete dir="${build.dir}/jlink-runtime"/>
+    <delete dir="${build.dir}/jpackage-input"/>
+    <delete dir="${build.dir}/jpackage-debroot"/>
     <mkdir dir="${build.dir}/jpackage-input"/>
     <copy file="${build.dir}/${jar.file}" tofile="${build.dir}/jpackage-input/${jar.file}"/>
     <!-- Trimmed runtime: only the modules the game actually uses (see jdeps). -->
@@ -100,9 +104,19 @@
       <arg value="AAIF"/>
       <arg value="--description"/>
       <arg value="Sternhalma (Chinese checkers) board game"/>
+      <arg value="--icon"/>
+      <arg value="${app.icon}"/>
+      <arg value="--linux-deb-maintainer"/>
+      <arg value="${deb.maintainer}"/>
+      <arg value="--linux-menu-group"/>
+      <arg value="Game"/>
       <arg value="--dest"/>
       <arg value="${build.dir}/jpackage"/>
     </exec>
+    <!-- jpackage only ships the icon inside the app's lib dir; put it where
+         the desktop entry (Icon=sternhalma) can find it -->
+    <mkdir dir="${build.dir}/jpackage-debroot/usr/share/icons/hicolor/28x28/apps"/>
+    <copy file="${app.icon}" tofile="${build.dir}/jpackage-debroot/usr/share/icons/hicolor/28x28/apps/sternhalma.png"/>
   </target>
 
   <target name="test" depends="compile-tests" description="Run JUnit tests">

@@ -33,7 +33,7 @@ Java 8 compatibility (`source`/`target` 1.8). Sources live in `src/sternhalma/`.
 
 ## Versioning
 
-- The game version (`sternhalma.Main.VERSION`, currently 1.0) is shown in Help > About.
+- The game version (`sternhalma.Main.VERSION`, currently 1.1) is shown in Help > About.
 - `build.xml` defines a `version` property used for the jar filename (`sternhalma-<version>.jar`) and the `Implementation-Version` manifest entry; bump it together with `Main.VERSION`.
 
 ## Conventions
