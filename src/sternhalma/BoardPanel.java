@@ -36,10 +36,19 @@ public final class BoardPanel extends Canvas {
 
     private static final long serialVersionUID = 1L;
 
-    private static final Color BG = new Color(245, 222, 176);
-    private static final Color HOLE_COLOR = new Color(150, 110, 65);
-    private static final Color MOVE_COLOR = new Color(40, 150, 40);
-    private static final Color PREVIEW_COLOR = new Color(230, 110, 0);
+    /** Sci-fi palette: black space, metallic silver rings, and the red/blue
+     *  accent glows of the UFO pieces (matching {@link UfoPiece}). */
+    private static final Color BG = Color.BLACK;
+    private static final Color HOLE_RIM = new Color(0x5A, 0x62, 0x6E);
+    private static final Color HOLE_RING = new Color(0xB9, 0xC2, 0xCC);
+    private static final Color TARGET_COLOR = new Color(0xF2, 0xF6, 0xFA);
+    private static final Color SILVER = new Color(0xB9, 0xC2, 0xCC);
+    private static final Color BLUE_GLOW = new Color(0x59, 0xC8, 0xFF);
+    private static final Color RED_GLOW = new Color(0xFF, 0x5A, 0x4A);
+    private static final Color TEXT_COLOR = new Color(0xD8, 0xDE, 0xE6);
+    /** 2px rings: wide enough to rasterise symmetrically about the hole,
+     *  so they read as properly centred (1px strokes do not). */
+    private static final BasicStroke RING_STROKE = new BasicStroke(2f);
     private static final BasicStroke PREVIEW_STROKE =
         new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
@@ -110,6 +119,7 @@ public final class BoardPanel extends Canvas {
         this.layout = layout;
         this.aiLevel = new int[] {blueLevel, redLevel};
         this.game = newGame();
+        setBackground(BG);
         setPreferredSize(new Dimension(layout.width(), layout.height()));
         setMinimumSize(new Dimension(layout.width(), layout.height()));
 
@@ -399,9 +409,10 @@ public final class BoardPanel extends Canvas {
      * Draws the route of a move: a polyline through every landing with an
      * arrowhead per hop, plus a ring around each piece a hop jumps over.
      */
-    private void drawMovePreview(Graphics g, GameState.Move move) {
-        Graphics2D g2 = (Graphics2D) g;
-        g2.setColor(PREVIEW_COLOR);
+    /** Route preview in the moving side's accent glow: path segments,
+     *  arrowheads and the rings around jumped-over holes. */
+    private void drawMovePreview(Graphics2D g2, GameState.Move move, int owner) {
+        g2.setColor(glowOf(owner));
         // Step moves carry only the landing in their path; add the
         // departure so the preview shows the step too.
         int[] path = move.path.length > 1 ? move.path
@@ -416,7 +427,7 @@ public final class BoardPanel extends Canvas {
             drawArrowHead(g2, ax, ay, bx, by);
             int over = jumpedOver(path[i], path[i + 1]);
             if (over != -1) {
-                g2.setStroke(new BasicStroke(1.5f));
+                g2.setStroke(RING_STROKE);
                 int r = Layout.SPACING / 2;
                 g2.drawOval(layout.x(over) - r, layout.y(over) - r, 2 * r, 2 * r);
             }
@@ -567,16 +578,23 @@ public final class BoardPanel extends Canvas {
             // Step moves carry only the landing; outline the step itself.
             int[] path = last.path.length > 1 ? last.path
                 : new int[] {last.from, last.to};
-            g.setColor(MOVE_COLOR);
+            g2.setColor(SILVER);
+            g2.setStroke(RING_STROKE);
             for (int h : path) {
-                g.drawOval(layout.x(h) - rHole - 3, layout.y(h) - rHole - 3,
+                g2.drawOval(layout.x(h) - rHole - 3, layout.y(h) - rHole - 3,
                     2 * rHole + 6, 2 * rHole + 6);
             }
         }
 
         for (int h = 0; h < board.holeCount(); h++) {
-            g.setColor(HOLE_COLOR);
-            g.fillOval(layout.x(h) - rHole, layout.y(h) - rHole,
+            // Light grey ring with a slightly darker rim, both centred on
+            // the hole.
+            g2.setStroke(RING_STROKE);
+            g2.setColor(HOLE_RIM);
+            g2.drawOval(layout.x(h) - rHole - 1, layout.y(h) - rHole - 1,
+                2 * rHole + 2, 2 * rHole + 2);
+            g2.setColor(HOLE_RING);
+            g2.drawOval(layout.x(h) - rHole, layout.y(h) - rHole,
                 2 * rHole, 2 * rHole);
             int owner = game.ownerAt(h);
             // The animated piece is drawn in flight, not at its landing.
@@ -607,14 +625,17 @@ public final class BoardPanel extends Canvas {
                 (int) Math.round(ay + (by - ay) * f), animOwner, rPiece);
         }
 
-        // Legal destinations of the selected piece.
-        g.setColor(MOVE_COLOR);
+        // Legal destinations of the selected piece: bright white rings.
+        g2.setStroke(RING_STROKE);
+        g2.setColor(TARGET_COLOR);
         for (int d : movesTo.keySet()) {
-            g.drawOval(layout.x(d) - rHole - 4, layout.y(d) - rHole - 4,
+            g2.drawOval(layout.x(d) - rHole - 4, layout.y(d) - rHole - 4,
                 2 * rHole + 8, 2 * rHole + 8);
         }
+        // The selected piece itself: a ring in its side's accent glow.
         if (selected != -1) {
-            g.drawOval(layout.x(selected) - rPiece - 3, layout.y(selected) - rPiece - 3,
+            g2.setColor(glowOf(game.ownerAt(selected)));
+            g2.drawOval(layout.x(selected) - rPiece - 3, layout.y(selected) - rPiece - 3,
                 2 * rPiece + 6, 2 * rPiece + 6);
         }
 
@@ -622,7 +643,7 @@ public final class BoardPanel extends Canvas {
         if (selected != -1 && hover != -1) {
             GameState.Move preview = movesTo.get(hover);
             if (preview != null) {
-                drawMovePreview(g, preview);
+                drawMovePreview(g2, preview, game.ownerAt(selected));
             }
         }
 
@@ -632,8 +653,8 @@ public final class BoardPanel extends Canvas {
             : game.currentTurn().id;
         int rStatus = 7;
         drawPiece(g, 8 + rStatus, 14, statusOwner, rStatus);
-        g.setColor(Color.BLACK);
-        g.drawString(statusText(), 8 + 2 * rStatus + 6, 18);
+        g2.setColor(TEXT_COLOR);
+        g2.drawString(statusText(), 8 + 2 * rStatus + 6, 18);
     }
 
     /** The owner's UFO piece sprite, centred on (x, y) at the given radius.
@@ -651,6 +672,11 @@ public final class BoardPanel extends Canvas {
             pieceImages.put(key, img);
         }
         g.drawImage(img, x - radius, y - radius, size, size, null);
+    }
+
+    /** The accent glow colour of a side's UFO pieces. */
+    private static Color glowOf(int owner) {
+        return owner == GameState.Player.BLUE.id ? BLUE_GLOW : RED_GLOW;
     }
 
     private String statusText() {
