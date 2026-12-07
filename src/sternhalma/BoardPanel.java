@@ -20,6 +20,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.RenderingHints;
 import java.awt.image.BufferStrategy;
+import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -38,8 +39,6 @@ public final class BoardPanel extends Canvas {
     private static final Color BG = new Color(245, 222, 176);
     private static final Color HOLE_COLOR = new Color(150, 110, 65);
     private static final Color MOVE_COLOR = new Color(40, 150, 40);
-    private static final Color BLUE = new Color(30, 100, 210);
-    private static final Color RED = new Color(200, 40, 40);
     private static final Color PREVIEW_COLOR = new Color(230, 110, 0);
     private static final BasicStroke PREVIEW_STROKE =
         new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
@@ -86,6 +85,14 @@ public final class BoardPanel extends Canvas {
     private int hover = -1;
     private final Map<Integer, GameState.Move> movesTo =
         new HashMap<Integer, GameState.Move>();
+
+    /** UFO piece sprites per side, rendered on demand and cached by
+     *  (owner, size); drawing them is just a blit, so the board keeps
+     *  animating smoothly. */
+    private final UfoPiece ufoBlue = new UfoPiece(UfoPiece.Scheme.BLUE);
+    private final UfoPiece ufoRed = new UfoPiece(UfoPiece.Scheme.RED);
+    private final Map<Integer, BufferedImage> pieceImages =
+        new HashMap<Integer, BufferedImage>();
 
     public BoardPanel(BoardGraph board, Layout layout) {
         this(board, layout, -1, -1);
@@ -535,6 +542,8 @@ public final class BoardPanel extends Canvas {
         Graphics2D g2 = (Graphics2D) g;
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
             RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+            RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g2.translate(boardOffsetX(), boardOffsetY());
         g2.scale(boardScale(), boardScale());
 
@@ -616,12 +625,17 @@ public final class BoardPanel extends Canvas {
         g.drawString(statusText(), 8 + 2 * rStatus + 6, 18);
     }
 
-    /** A filled piece disc with an outline, centred on (x, y). */
+    /** The owner's UFO piece sprite, centred on (x, y) at the given radius. */
     private void drawPiece(Graphics g, int x, int y, int owner, int radius) {
-        g.setColor(owner == GameState.Player.BLUE.id ? BLUE : RED);
-        g.fillOval(x - radius, y - radius, 2 * radius, 2 * radius);
-        g.setColor(Color.BLACK);
-        g.drawOval(x - radius, y - radius, 2 * radius, 2 * radius);
+        int size = 2 * radius;
+        int key = owner * 1000 + size;
+        BufferedImage img = pieceImages.get(key);
+        if (img == null) {
+            img = (owner == GameState.Player.BLUE.id ? ufoBlue : ufoRed)
+                .render(size);
+            pieceImages.put(key, img);
+        }
+        g.drawImage(img, x - radius, y - radius, 2 * radius, 2 * radius, null);
     }
 
     private String statusText() {
