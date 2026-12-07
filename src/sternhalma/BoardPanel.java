@@ -1,11 +1,15 @@
 package sternhalma;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Canvas;
 import java.awt.Color;
+import java.awt.Composite;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.EventQueue;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Window;
@@ -23,7 +27,9 @@ import java.awt.event.WindowEvent;
 import java.awt.RenderingHints;
 import java.awt.image.BufferStrategy;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
@@ -123,6 +129,29 @@ public final class BoardPanel extends Canvas {
     private final Map<Integer, BufferedImage> pieceImages =
         new HashMap<Integer, BufferedImage>();
 
+    /** The computer opponents' banter (see {@link BanterEngine}); fed with
+     *  game events, its lines appear in the fading speech bubble below. */
+    private BanterEngine engine;
+    /** Master switch from the Game menu; off means no bubbles at all. */
+    private boolean banterEnabled = true;
+    /** Custom names the human players chose for themselves (menu); empty
+     *  means the localized default ("Blue" / "Red"). */
+    private String[] playerNames = new String[] {"", ""};
+
+    /** Fading speech bubble: one banter line, attributed to the persona
+     *  of the speaking side, drawn near that side's end of the board. A
+     *  low-rate timer repaints while it is alive; the bubble fades in,
+     *  holds, then fades out. */
+    private static final int BUBBLE_LIFE_MS = 5000;
+    private static final int BUBBLE_FADE_IN_MS = 300;
+    private static final int BUBBLE_FADE_OUT_MS = 1200;
+    private static final int BUBBLE_TICK_MS = 100;
+    private String bubbleText;
+    private String bubbleWho;
+    private int bubbleOwner;
+    private long bubbleShownAt;
+    private javax.swing.Timer bubbleTimer;
+
     public BoardPanel(BoardGraph board, Layout layout) {
         this(board, layout, -1, -1);
     }
@@ -137,6 +166,7 @@ public final class BoardPanel extends Canvas {
         this.layout = layout;
         this.aiLevel = new int[] {blueLevel, redLevel};
         this.game = newGame();
+        this.engine = new BanterEngine(board);
         setBackground(BG);
         setPreferredSize(new Dimension(layout.width(), layout.height()));
         setMinimumSize(new Dimension(layout.width(), layout.height()));
@@ -200,18 +230,27 @@ public final class BoardPanel extends Canvas {
     }
 
     /** Sets the controller for one player: -1 for a human, 1-3 for the
-     *  computer at that level. Takes effect on the next {@link #restart()}. */
+     *  computer at that level. Takes effect on the next {@link #restart()};
+     *  the new persona introduces itself right away (banter permitting). */
     public void setLevel(int playerId, int level) {
         aiLevel[playerId] = level;
+        if (banterEnabled && level > 0) {
+            showBanter(engine.onLevelChange(game, playerId, level), playerId);
+        }
     }
 
     /** Starts a fresh game, discarding any in-flight computer move. */
     public void restart() {
         stopAnimation();
+        hideBubble();
         game = newGame();
         epoch++;
         started = true;
         clearSelection();
+        if (banterEnabled) {
+            showBanter(engine.onGameStart(game, aiLevel),
+                game.currentTurn().id);
+        }
         render();
         maybeScheduleAi();
     }
@@ -219,6 +258,26 @@ public final class BoardPanel extends Canvas {
     /** True while the slow animation speed is selected (the default). */
     public boolean isSlowAnimation() {
         return moveMs == SLOW_MOVE_MS;
+    }
+
+    /** Whether the computer banter is on (Game menu toggle). */
+    public boolean isBanterEnabled() {
+        return banterEnabled;
+    }
+
+    /** Turns the computer banter on or off; any bubble on screen is
+     *  dropped immediately when it is turned off. */
+    public void setBanterEnabled(boolean enabled) {
+        banterEnabled = enabled;
+        if (!enabled) {
+            hideBubble();
+        }
+    }
+
+    /** Sets the name one of the human players goes by (empty resets to the
+     *  localized default); used in the status bar and by the banter. */
+    public void setPlayerName(int playerId, String name) {
+        playerNames[playerId] = name == null ? "" : name.trim();
     }
 
     /** Sets the move animation speed; slow runs at a third of fast. Takes
@@ -289,6 +348,9 @@ public final class BoardPanel extends Canvas {
         }
         game.resign(game.currentTurn());
         clearSelection();
+        if (banterEnabled) {
+            showBanter(engine.onResign(game, aiLevel), game.winner().id);
+        }
         render();
     }
 
@@ -321,9 +383,12 @@ public final class BoardPanel extends Canvas {
         } else if (selected != -1 && movesTo.containsKey(hole)) {
             int side = game.currentTurn().id;
             GameState.Move mv = movesTo.get(hole);
+            int homeBefore = homeCountOf(game, game.currentTurn());
             game.play(mv.from, mv.to);
             startAnimation(mv, side);
             clearSelection();
+            showBanter(engine.onMove(game, side, aiLevel, homeBefore),
+                side);
         } else {
             clearSelection();
         }
@@ -365,6 +430,7 @@ public final class BoardPanel extends Canvas {
                                 || game.currentTurn() != side) {
                             return;
                         }
+                        int homeBefore = homeCountOf(game, side);
                         game.play(move[0], move[1]);
                         clearSelection();
                         // The animation paces the game; it schedules the
@@ -373,6 +439,8 @@ public final class BoardPanel extends Canvas {
                         if (mv != null) {
                             startAnimation(mv, side.id);
                         }
+                        showBanter(engine.onMove(game, side.id, aiLevel,
+                            homeBefore), side.id);
                         render();
                         if (!animating()) {
                             maybeScheduleAi();
@@ -697,6 +765,9 @@ public final class BoardPanel extends Canvas {
         drawPiece(g, 8 + rStatus, 14, statusOwner, rStatus);
         g2.setColor(TEXT_COLOR);
         g2.drawString(statusText(), 8 + 2 * rStatus + 6, 18);
+
+        // The banter speech bubble floats above everything else.
+        drawBanterBubble(g2);
     }
 
     /** The owner's UFO piece sprite, centred on (x, y) at the given radius.
@@ -752,8 +823,153 @@ public final class BoardPanel extends Canvas {
         return Messages.get("status.toMove", playerName(game.currentTurn()));
     }
 
-    private static String playerName(GameState.Player player) {
-        return Messages.get(player == GameState.Player.BLUE ? "player.blue"
-            : "player.red");
+    private String playerName(GameState.Player player) {
+        return BanterEngine.sideName(player, playerNames[player.id]);
+    }
+
+    // ------------------------------------------------------------------
+    // Banter speech bubble
+    // ------------------------------------------------------------------
+
+    /** Shows one banter line as a fading speech bubble attributed to the
+     *  persona of {@code owner}; null or blank lines are ignored, and so
+     *  are lines while banter is switched off. */
+    private void showBanter(String line, int owner) {
+        if (!banterEnabled || line == null || line.trim().isEmpty()) {
+            return;
+        }
+        hideBubble();
+        bubbleText = line;
+        bubbleWho = BanterEngine.personaName(owner == -1 ? 0
+            : aiLevel[owner]);
+        bubbleOwner = owner;
+        bubbleShownAt = System.currentTimeMillis();
+        bubbleTimer = new javax.swing.Timer(BUBBLE_TICK_MS,
+            new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    if (bubbleText == null || System.currentTimeMillis()
+                            - bubbleShownAt >= BUBBLE_LIFE_MS) {
+                        hideBubble();
+                    }
+                    render();
+                }
+            });
+        bubbleTimer.start();
+    }
+
+    private void hideBubble() {
+        if (bubbleTimer != null) {
+            bubbleTimer.stop();
+            bubbleTimer = null;
+        }
+        bubbleText = null;
+    }
+
+    /**
+     * Draws the current bubble: a dark rounded panel with the speaking
+     * persona's call sign and the line, near the speaker's end of the
+     * board (blue on top, red on the bottom), fading in and out over its
+     * lifetime. Drawn in board space, above everything else.
+     */
+    private void drawBanterBubble(Graphics2D g2) {
+        if (bubbleText == null) {
+            return;
+        }
+        long age = System.currentTimeMillis() - bubbleShownAt;
+        if (age >= BUBBLE_LIFE_MS) {
+            return; // the bubble timer clears it and repaints
+        }
+        float alpha = 1f;
+        if (age < BUBBLE_FADE_IN_MS) {
+            alpha = age / (float) BUBBLE_FADE_IN_MS;
+        } else if (age > BUBBLE_LIFE_MS - BUBBLE_FADE_OUT_MS) {
+            alpha = (BUBBLE_LIFE_MS - age) / (float) BUBBLE_FADE_OUT_MS;
+        }
+
+        Font base = g2.getFont();
+        Font nameFont = base.deriveFont(Font.BOLD, 11f);
+        Font textFont = base.deriveFont(Font.PLAIN, 13f);
+        int pad = 10;
+        int maxTextWidth = layout.width() - 2 * pad - 20;
+        List<String> lines = wrapText(g2, bubbleText, textFont, maxTextWidth);
+        FontMetrics fmName = g2.getFontMetrics(nameFont);
+        FontMetrics fmText = g2.getFontMetrics(textFont);
+        int width = 2 * pad;
+        for (String l : lines) {
+            width = Math.max(width, fmText.stringWidth(l) + 2 * pad);
+        }
+        if (bubbleWho != null && !bubbleWho.isEmpty()) {
+            width = Math.max(width, fmName.stringWidth(bubbleWho) + 2 * pad);
+        }
+        int height = 2 * pad + fmText.getHeight() * lines.size()
+            + (bubbleWho != null && !bubbleWho.isEmpty()
+                ? fmName.getHeight() + 2 : 0);
+        int x = (int) Math.round((layout.width() - width) / 2.0);
+        // Blue speaks from the top (just below the status row), red from
+        // the bottom; both overlap the tip areas only early in the game,
+        // and the bubble fades away.
+        int y = bubbleOwner == GameState.Player.RED.id
+            ? (int) Math.round(layout.height() - height - 8) : 32;
+
+        Composite old = g2.getComposite();
+        g2.setComposite(AlphaComposite.getInstance(
+            AlphaComposite.SRC_OVER, Math.max(0f, Math.min(1f, alpha))));
+        g2.setColor(new Color(0x10, 0x14, 0x1A));
+        g2.fillRoundRect(x, y, width, height, 14, 14);
+        g2.setColor(glowOf(bubbleOwner));
+        g2.setStroke(RING_STROKE);
+        g2.drawRoundRect(x, y, width, height, 14, 14);
+        int ty = y + pad;
+        if (bubbleWho != null && !bubbleWho.isEmpty()) {
+            g2.setFont(nameFont);
+            g2.setColor(glowOf(bubbleOwner));
+            g2.drawString(bubbleWho, x + pad, ty + fmName.getAscent());
+            ty += fmName.getHeight() + 2;
+        }
+        g2.setFont(textFont);
+        g2.setColor(TEXT_COLOR);
+        for (String l : lines) {
+            g2.drawString(l, x + pad, ty + fmText.getAscent());
+            ty += fmText.getHeight();
+        }
+        g2.setFont(base);
+        g2.setComposite(old);
+    }
+
+    /** Greedy word wrap of {@code text} to at most {@code maxWidth} pixels
+     *  in {@code font}; a word wider than the line stays on its own line. */
+    private static List<String> wrapText(Graphics2D g2, String text,
+            Font font, int maxWidth) {
+        g2.setFont(font);
+        FontMetrics fm = g2.getFontMetrics(font);
+        List<String> lines = new ArrayList<String>();
+        StringBuilder cur = new StringBuilder();
+        for (String word : text.split("\\s+")) {
+            String candidate = cur.length() == 0 ? word
+                : cur + " " + word;
+            if (cur.length() == 0 || fm.stringWidth(candidate) <= maxWidth) {
+                cur.setLength(0);
+                cur.append(candidate);
+            } else {
+                lines.add(cur.toString());
+                cur.setLength(0);
+                cur.append(word);
+            }
+        }
+        if (cur.length() > 0) {
+            lines.add(cur.toString());
+        }
+        return lines;
+    }
+
+    /** How many of a player's pieces already sit in their home. */
+    private static int homeCountOf(GameState game, GameState.Player player) {
+        int count = 0;
+        for (int h : game.homeOf(player)) {
+            if (game.ownerAt(h) == player.id) {
+                count++;
+            }
+        }
+        return count;
     }
 }
