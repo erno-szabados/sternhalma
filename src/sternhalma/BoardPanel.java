@@ -87,8 +87,10 @@ public final class BoardPanel extends Canvas {
         new HashMap<Integer, GameState.Move>();
 
     /** UFO piece sprites per side, rendered on demand and cached by
-     *  (owner, size); drawing them is just a blit, so the board keeps
-     *  animating smoothly. */
+     *  (owner, device size); drawing them is just a blit, so the board
+     *  keeps animating smoothly. Sprites are rendered at the size they
+     *  occupy on screen (board size x boardScale()), so they stay crisp
+     *  at any window size; the cache is dropped on resize. */
     private final UfoPiece ufoBlue = new UfoPiece(UfoPiece.Scheme.BLUE);
     private final UfoPiece ufoRed = new UfoPiece(UfoPiece.Scheme.RED);
     private final Map<Integer, BufferedImage> pieceImages =
@@ -143,7 +145,10 @@ public final class BoardPanel extends Canvas {
         setIgnoreRepaint(true);
         addComponentListener(new ComponentAdapter() {
             public void componentResized(ComponentEvent e) {
-                render(); // a resize invalidates the buffer contents
+                // A resize changes boardScale(): drop the cached sprites so
+                // they are re-rendered at the new device size, then redraw.
+                pieceImages.clear();
+                render();
             }
         });
         setFocusable(true);
@@ -625,17 +630,21 @@ public final class BoardPanel extends Canvas {
         g.drawString(statusText(), 8 + 2 * rStatus + 6, 18);
     }
 
-    /** The owner's UFO piece sprite, centred on (x, y) at the given radius. */
+    /** The owner's UFO piece sprite, centred on (x, y) at the given radius.
+     *  The sprite is rendered at the size the piece occupies on screen
+     *  (radius x boardScale()), so the blit is close to 1:1 and the piece
+     *  stays crisp at any window size. */
     private void drawPiece(Graphics g, int x, int y, int owner, int radius) {
         int size = 2 * radius;
-        int key = owner * 1000 + size;
+        int deviceSize = Math.max(4, (int) Math.round(size * boardScale()));
+        int key = owner * 100000 + deviceSize;
         BufferedImage img = pieceImages.get(key);
         if (img == null) {
             img = (owner == GameState.Player.BLUE.id ? ufoBlue : ufoRed)
-                .render(size);
+                .render(deviceSize);
             pieceImages.put(key, img);
         }
-        g.drawImage(img, x - radius, y - radius, 2 * radius, 2 * radius, null);
+        g.drawImage(img, x - radius, y - radius, size, size, null);
     }
 
     private String statusText() {
