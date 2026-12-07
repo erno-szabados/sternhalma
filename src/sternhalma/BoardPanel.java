@@ -64,7 +64,7 @@ public final class BoardPanel extends Canvas {
 
     /** Animation timing: milliseconds per path segment and the cap on the
      *  total (long hop chains are scaled down to fit). */
-    private static final int FAST_MOVE_MS = 110;
+    private static final int FAST_MOVE_MS = 500;
     private static final int SLOW_MOVE_MS = 3 * FAST_MOVE_MS;
     private static final int MAX_MOVE_MS = 2000;
     /** Per-segment floor: keeps every segment at several animation frames
@@ -143,9 +143,9 @@ public final class BoardPanel extends Canvas {
      *  (see {@link Layout#banterStripHeight()}) so it never occludes the
      *  board. A low-rate timer repaints while it is alive; the bubble
      *  fades in, holds, then fades out. */
-    private static final int BUBBLE_LIFE_MS = 5000;
+    private static final int BUBBLE_LIFE_MS = 2500;
     private static final int BUBBLE_FADE_IN_MS = 300;
-    private static final int BUBBLE_FADE_OUT_MS = 1200;
+    private static final int BUBBLE_FADE_OUT_MS = 600;
     private static final int BUBBLE_TICK_MS = 100;
     private String bubbleText;
     private String bubbleWho;

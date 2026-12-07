@@ -23,7 +23,7 @@ package sternhalma;
 public final class BanterEngine {
 
     /** Minimum gap between two lines, in game moves. */
-    public static final int DEFAULT_COOLDOWN_MOVES = 5;
+    public static final int DEFAULT_COOLDOWN_MOVES = 3;
 
     /** A move of this many hops or more counts as a long jump. */
     private static final int LONG_JUMP_HOPS = 3;
