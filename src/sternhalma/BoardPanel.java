@@ -827,12 +827,18 @@ public final class BoardPanel extends Canvas {
             return Messages.get("status.notStarted");
         }
         if (game.winner() != null) {
-            return Messages.get("status.wins", playerName(game.winner()));
+            GameState.Player winner = game.winner();
+            int level = aiLevel[winner.id];
+            if (level > 0) {
+                return Messages.get("status.winsComputer",
+                    BanterEngine.personaName(level), level);
+            }
+            return Messages.get("status.wins", playerName(winner));
         }
         int level = aiLevel[game.currentTurn().id];
         if (level > 0) {
             return Messages.get("status.thinking",
-                playerName(game.currentTurn()), level);
+                BanterEngine.personaName(level), level);
         }
         return Messages.get("status.toMove", playerName(game.currentTurn()));
     }
