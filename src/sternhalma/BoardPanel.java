@@ -9,6 +9,8 @@ import java.awt.EventQueue;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.KeyAdapter;
@@ -23,6 +25,7 @@ import java.awt.image.BufferStrategy;
 import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Random;
 
 /**
  * Canvas-based UI for a two-player game, optionally against the computer
@@ -86,6 +89,20 @@ public final class BoardPanel extends Canvas {
     /** The move currently being animated: the piece travels along
      *  animPath; the timer redraws until it reaches the last landing. */
     private javax.swing.Timer animTimer;
+
+    /** Slowly scrolling starfield behind the board: fixed stars in
+     *  normalized canvas coordinates drifting downwards. A low-rate timer
+     *  advances the offset and repaints; it is paused while the window is
+     *  iconified. */
+    private static final int STAR_COUNT = 140;
+    private static final int STAR_TICK_MS = 100;
+    private static final double STAR_PX_PER_TICK = 0.7;
+    private final double[] starX = new double[STAR_COUNT];
+    private final double[] starY = new double[STAR_COUNT];
+    private final int[] starSize = new int[STAR_COUNT];
+    private final Color[] starColor = new Color[STAR_COUNT];
+    private double starOffset;
+    private javax.swing.Timer starTimer;
     private int[] animPath;
     private int animOwner;
     private int animSegments;
@@ -123,6 +140,23 @@ public final class BoardPanel extends Canvas {
         setBackground(BG);
         setPreferredSize(new Dimension(layout.width(), layout.height()));
         setMinimumSize(new Dimension(layout.width(), layout.height()));
+
+        // Fixed seed: the same starfield every session.
+        Random rng = new Random(42);
+        for (int i = 0; i < STAR_COUNT; i++) {
+            starX[i] = rng.nextDouble();
+            starY[i] = rng.nextDouble();
+            starSize[i] = rng.nextInt(10) < 2 ? 2 : 1;
+            int gray = 60 + rng.nextInt(150);
+            starColor[i] = new Color(gray, gray, Math.min(255, gray + 12));
+        }
+        starTimer = new javax.swing.Timer(STAR_TICK_MS, new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                starOffset = (starOffset + STAR_PX_PER_TICK) % getHeight();
+                render();
+            }
+        });
+        starTimer.start();
 
         addMouseListener(new MouseAdapter() {
             public void mousePressed(MouseEvent e) {
@@ -488,7 +522,12 @@ public final class BoardPanel extends Canvas {
                     render();
                 }
 
+                public void windowIconified(WindowEvent e) {
+                    starTimer.stop(); // nothing to animate while hidden
+                }
+
                 public void windowDeiconified(WindowEvent e) {
+                    starTimer.start();
                     render();
                 }
             });
@@ -563,6 +602,8 @@ public final class BoardPanel extends Canvas {
         // Everything below is drawn in the unscaled board space; the
         // transform scales and centres it to fill the canvas.
         Graphics2D g2 = (Graphics2D) g;
+        // The starfield scrolls in device space, behind the board.
+        drawStarfield(g2);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
             RenderingHints.VALUE_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
@@ -678,6 +719,22 @@ public final class BoardPanel extends Canvas {
     /** The accent glow colour of a side's UFO pieces. */
     private static Color glowOf(int owner) {
         return owner == GameState.Player.BLUE.id ? BLUE_GLOW : RED_GLOW;
+    }
+
+    /** The starfield: fixed stars drifting slowly downwards across the
+     *  whole canvas, drawn in device space before the board transform. */
+    private void drawStarfield(Graphics2D g2) {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        for (int i = 0; i < STAR_COUNT; i++) {
+            int x = (int) (starX[i] * w);
+            int y = (int) ((starY[i] * h + starOffset) % h);
+            g2.setColor(starColor[i]);
+            g2.fillRect(x, y, starSize[i], starSize[i]);
+        }
     }
 
     private String statusText() {
