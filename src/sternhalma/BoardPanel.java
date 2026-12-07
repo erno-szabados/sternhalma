@@ -139,9 +139,10 @@ public final class BoardPanel extends Canvas {
     private String[] playerNames = new String[] {"", ""};
 
     /** Fading speech bubble: one banter line, attributed to the persona
-     *  of the speaking side, drawn near that side's end of the board. A
-     *  low-rate timer repaints while it is alive; the bubble fades in,
-     *  holds, then fades out. */
+     *  of the speaking side, drawn in the strip reserved below the board
+     *  (see {@link Layout#banterStripHeight()}) so it never occludes the
+     *  board. A low-rate timer repaints while it is alive; the bubble
+     *  fades in, holds, then fades out. */
     private static final int BUBBLE_LIFE_MS = 5000;
     private static final int BUBBLE_FADE_IN_MS = 300;
     private static final int BUBBLE_FADE_OUT_MS = 1200;
@@ -867,9 +868,9 @@ public final class BoardPanel extends Canvas {
 
     /**
      * Draws the current bubble: a dark rounded panel with the speaking
-     * persona's call sign and the line, near the speaker's end of the
-     * board (blue on top, red on the bottom), fading in and out over its
-     * lifetime. Drawn in board space, above everything else.
+     * persona's call sign and the line, in the strip reserved below the
+     * board, fading in and out over its lifetime. Drawn in board space,
+     * above everything else.
      */
     private void drawBanterBubble(Graphics2D g2) {
         if (bubbleText == null) {
@@ -888,9 +889,9 @@ public final class BoardPanel extends Canvas {
 
         Font base = g2.getFont();
         Font nameFont = base.deriveFont(Font.BOLD, 11f);
-        Font textFont = base.deriveFont(Font.PLAIN, 13f);
-        int pad = 10;
-        int maxTextWidth = layout.width() - 2 * pad - 20;
+        Font textFont = base.deriveFont(Font.PLAIN, 12f);
+        int pad = 6;
+        int maxTextWidth = layout.width() - 2 * pad - 16;
         List<String> lines = wrapText(g2, bubbleText, textFont, maxTextWidth);
         FontMetrics fmName = g2.getFontMetrics(nameFont);
         FontMetrics fmText = g2.getFontMetrics(textFont);
@@ -905,11 +906,9 @@ public final class BoardPanel extends Canvas {
             + (bubbleWho != null && !bubbleWho.isEmpty()
                 ? fmName.getHeight() + 2 : 0);
         int x = (int) Math.round((layout.width() - width) / 2.0);
-        // Blue speaks from the top (just below the status row), red from
-        // the bottom; both overlap the tip areas only early in the game,
-        // and the bubble fades away.
-        int y = bubbleOwner == GameState.Player.RED.id
-            ? (int) Math.round(layout.height() - height - 8) : 32;
+        // The bubble lives in the strip reserved below the board, so it
+        // never covers any piece; bottom-aligned inside the strip.
+        int y = layout.height() - height - 4;
 
         Composite old = g2.getComposite();
         g2.setComposite(AlphaComposite.getInstance(

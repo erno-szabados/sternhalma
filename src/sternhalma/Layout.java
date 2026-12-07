@@ -15,6 +15,9 @@ public final class Layout {
 
     private static final int MARGIN = SPACING;
     private static final int STATUS_BAR = 28;
+    /** Height of the strip reserved below the board for computer banter
+     *  bubbles, so speech never occludes the board. */
+    private static final int BANTER_STRIP = 64;
 
     private static final double COS30 = 0.8660254037844386;
 
@@ -51,7 +54,8 @@ public final class Layout {
             py[i] = MARGIN + STATUS_BAR + (int) Math.round(fy[i] - minY);
         }
         width = (int) Math.round(maxX - minX) + 2 * MARGIN;
-        height = (int) Math.round(maxY - minY) + 2 * MARGIN + STATUS_BAR;
+        height = (int) Math.round(maxY - minY) + 2 * MARGIN + STATUS_BAR
+            + BANTER_STRIP;
     }
 
     public int x(int hole) {
@@ -64,6 +68,11 @@ public final class Layout {
 
     public int statusBarHeight() {
         return STATUS_BAR;
+    }
+
+    /** Height of the banter strip reserved below the board. */
+    public int banterStripHeight() {
+        return BANTER_STRIP;
     }
 
     public int width() {
