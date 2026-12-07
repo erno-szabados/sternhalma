@@ -39,8 +39,9 @@ public final class BoardPanel extends Canvas {
     /** Sci-fi palette: black space, metallic silver rings, and the red/blue
      *  accent glows of the UFO pieces (matching {@link UfoPiece}). */
     private static final Color BG = Color.BLACK;
-    private static final Color HOLE_RIM = new Color(0x5A, 0x62, 0x6E);
-    private static final Color HOLE_RING = new Color(0xB9, 0xC2, 0xCC);
+    /** Deliberately dim so the pieces and the movement markings stand out. */
+    private static final Color HOLE_RIM = new Color(0x33, 0x38, 0x3F);
+    private static final Color HOLE_RING = new Color(0x62, 0x6A, 0x74);
     private static final Color TARGET_COLOR = new Color(0xF2, 0xF6, 0xFA);
     private static final Color SILVER = new Color(0xB9, 0xC2, 0xCC);
     private static final Color BLUE_GLOW = new Color(0x59, 0xC8, 0xFF);
